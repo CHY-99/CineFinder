@@ -37,3 +37,14 @@ This product uses the TMDB API but is not endorsed or certified by TMDB.
 
 ## 后续计划
 收藏与搜索历史、筛选排序、缓存与限流、更多合法授权元数据来源、部署平台适配和自动化测试。
+## Altare App Hosting 部署
+
+1. 登录 [Altare Console](https://console.altare.gg)。
+2. 打开 Apps → New app → GitHub repository，连接 GitHub 并选择 `CHY-99/CineFinder` 的 `main` 分支。
+3. Runtime 选择 Node.js（20 或更高版本）；Root directory 留空；Install command 为 `npm install`；Start command 为 `npm start`。
+4. 在 Deployments → Settings → Variables 添加 `TMDB_ACCESS_TOKEN`（TMDB 的 API Read Access Token）以及 `DEFAULT_REGION=CN`。
+5. 设置健康检查路径为 `/health`，然后创建/启动部署。Altare 会为应用分配 HTTPS 地址。
+
+Altare 文档： https://docs.altare.gg/apps
+
+注意：Altare 账号登录、GitHub App 安装和创建应用需要账号所有者在 Altare Console 中确认；不要把 Altare Token 或 TMDB 密钥提交到仓库。
