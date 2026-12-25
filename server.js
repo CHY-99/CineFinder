@@ -1,0 +1,24 @@
+import express from "express";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+const app=express(), root=path.dirname(fileURLToPath(import.meta.url));
+const REGION=process.env.DEFAULT_REGION||"CN";
+const BASE="https://api.themoviedb.org/3";
+app.use(express.static(path.join(root,"public")));
+async function tmdb(endpoint,params={}){
+ if(!process.env.TMDB_ACCESS_TOKEN&&!process.env.TMDB_API_KEY){const e=new Error("请先在部署环境配置 TMDB_ACCESS_TOKEN 或 TMDB_API_KEY");e.status=503;throw e;}
+ const u=new URL(BASE+endpoint);
+ Object.entries({language:"zh-CN",region:REGION,...params}).forEach(([k,v])=>{if(v!==undefined&&v!==null&&v!=="")u.searchParams.set(k,String(v));});
+ const headers={accept:"application/json"};
+ if(process.env.TMDB_ACCESS_TOKEN)headers.Authorization="Bearer "+process.env.TMDB_ACCESS_TOKEN;else u.searchParams.set("api_key",process.env.TMDB_API_KEY);
+ const r=await fetch(u,{headers}),data=await r.json().catch(()=>({}));
+ if(!r.ok){const e=new Error(data.status_message||"TMDB 请求失败");e.status=r.status;throw e;}return data;
+}
+app.get("/api/config",(_q,s)=>s.json({region:REGION,tmdbConfigured:!!(process.env.TMDB_ACCESS_TOKEN||process.env.TMDB_API_KEY)}));
+app.get("/api/health",(_q,s)=>s.json({ok:true,service:"CineFinder"}));
+app.get("/api/trending",async(q,s,n)=>{try{const m=["all","movie","tv"].includes(q.query.media)?q.query.media:"all";s.json(await tmdb("/trending/"+m+"/week",{page:q.query.page||1}));}catch(e){n(e);}});
+app.get("/api/search",async(q,s,n)=>{try{const term=String(q.query.q||"").trim(),type=["multi","movie","tv","person"].includes(q.query.type)?q.query.type:"multi";if(!term)return s.status(400).json({error:"请输入搜索关键词"});s.json(await tmdb("/search/"+type,{query:term,page:q.query.page||1,include_adult:"false"}));}catch(e){n(e);}});
+app.get("/api/details/:type/:id",async(q,s,n)=>{try{const t=["movie","tv"].includes(q.params.type)?q.params.type:null;if(!t||!/^\\d+$/.test(q.params.id))return s.status(400).json({error:"无效条目"});const pair=await Promise.all([tmdb("/"+t+"/"+q.params.id,{append_to_response:"credits,videos"}),tmdb("/"+t+"/"+q.params.id+"/watch/providers")]);s.json({...pair[0],watchProviders:pair[1].results?.[REGION]||null});}catch(e){n(e);}});
+app.get("*",(_q,s)=>s.sendFile(path.join(root,"public","index.html")));
+app.use((e,_q,s,_n)=>{console.error(e.message);s.status(e.status||500).json({error:e.message||"服务器错误"});});
+app.listen(process.env.PORT||3000,()=>console.log("CineFinder listening; region="+REGION));
