@@ -43,6 +43,34 @@ app.get("/api/source-catalog",async(q,s)=>{
  s.json({total:unique.length,sources:results.map(({id,name,ok,error,items})=>({id,name,ok,error,count:items.length})),items:unique});
 });
 
+
+app.get("/api/unified-search",async(q,s)=>{
+ const keyword=String(q.query.q||"").trim();
+ if(!keyword)return s.status(400).json({error:"请输入搜索关键词"});
+ const tmdbJob=tmdb("/search/multi",{query:keyword,page:1,include_adult:"false"})
+  .then(data=>({ok:true,items:(data.results||[]).filter(x=>x.media_type==="movie"||x.media_type==="tv").map(x=>({id:x.id,type:x.media_type,title:x.title||x.name,year:(x.release_date||x.first_air_date||"").slice(0,4),poster:x.poster_path?"https://image.tmdb.org/t/p/w500"+x.poster_path:null,overview:x.overview||"",rating:x.vote_average||null,source:"TMDB",kind:"tmdb"}))}))
+  .catch(e=>({ok:false,error:e.message,items:[]}));
+ const sourceJobs=Object.entries(API_SITES).map(async([id,site])=>{
+  try{
+   const u=new URL(site.api);u.searchParams.set("ac","list");u.searchParams.set("at","json");u.searchParams.set("pg","1");u.searchParams.set("pagesize","20");u.searchParams.set("wd",keyword);
+   const r=await fetch(u,{signal:AbortSignal.timeout(8000),headers:{accept:"application/json"}});
+   if(!r.ok)throw new Error("HTTP "+r.status);
+   const data=await r.json();const rows=Array.isArray(data.list)?data.list:[];
+   return {id,name:site.name,ok:true,items:rows.map(v=>({id:String(v.vod_id||""),title:v.vod_name,year:v.vod_year||"",area:v.vod_area||"",type:v.type_name||"",poster:v.vod_pic||null,remarks:v.vod_remarks||"",source:site.name,sourceId:id,kind:"catalog"})).filter(v=>v.title)};
+  }catch(e){return {id,name:site.name,ok:false,error:e.name==="TimeoutError"?"连接超时":"暂不可用",items:[]};}
+ });
+ const [tmdbResult,sourceResults]=await Promise.all([tmdbJob,Promise.all(sourceJobs)]);
+ const all=sourceResults.flatMap(x=>x.items);const seen=new Set();
+ const catalog=all.filter(x=>{const k=(x.title||"").replace(/[\\s·•：:]/g,"").toLowerCase()+"|"+(x.year||"");if(seen.has(k))return false;seen.add(k);return true;});
+ s.json({query:keyword,tmdb:tmdbResult,catalog,sources:sourceResults.map(({id,name,ok,error,items})=>({id,name,ok,error,count:items.length})),platforms:[
+  {id:"iqiyi",name:"爱奇艺",url:"https://so.iqiyi.com/so/q_"+encodeURIComponent(keyword)},
+  {id:"youku",name:"优酷",url:"https://www.soku.com/search_video/q_"+encodeURIComponent(keyword)},
+  {id:"tencent",name:"腾讯视频",url:"https://v.qq.com/x/search/?q="+encodeURIComponent(keyword)},
+  {id:"mgtv",name:"芒果TV",url:"https://so.mgtv.com/so?k="+encodeURIComponent(keyword)},
+  {id:"bilibili",name:"哔哩哔哩",url:"https://search.bilibili.com/all?keyword="+encodeURIComponent(keyword)}
+ ]});
+});
+
 app.get("/health",(_q,s)=>s.json({ok:true,service:"CineFinder"}));
 app.get("/api/health",(_q,s)=>s.json({ok:true,service:"CineFinder"}));
 app.get("/api/trending",async(q,s,n)=>{try{const m=["all","movie","tv"].includes(q.query.media)?q.query.media:"all";s.json(await tmdb("/trending/"+m+"/week",{page:q.query.page||1}));}catch(e){n(e);}});
