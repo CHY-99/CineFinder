@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101116"><title>CineFinder Player</title>
+<style>
+:root{color-scheme:dark;--bg:#101116;--panel:#1d1f29;--muted:#a5a7b2;--text:#f6f6f8;--accent:#b49aff}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -20%,#392754,transparent 55%),var(--bg);color:var(--text);font:15px/1.5 system-ui,-apple-system,"PingFang SC",sans-serif}
+main{max-width:1000px;margin:auto;padding:24px}.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px}.logo{font-size:23px;font-weight:850}.logo span{color:var(--accent)}a{color:#c8b5ff;text-decoration:none}
+.panel{background:var(--panel);border:1px solid #383a49;border-radius:18px;padding:20px;margin:16px 0}.screen{background:#050507;border-radius:14px;overflow:hidden;aspect-ratio:16/9;display:grid;place-items:center}video{width:100%;height:100%;max-height:65vh;background:#050507}.empty{color:var(--muted);text-align:center;padding:24px}
+label{display:block;color:var(--muted);font-size:13px;margin:12px 0 6px}input,select{width:100%;background:#11131a;border:1px solid #414252;border-radius:10px;padding:13px;color:white;font-size:15px}
+.row{display:flex;gap:10px}.row>*{flex:1;min-width:0}button{border:0;border-radius:10px;padding:13px 18px;background:var(--accent);color:#171322;font-weight:750;cursor:pointer}button.secondary{background:#343541;color:white}.muted{color:var(--muted);font-size:13px}.notice{border-left:3px solid var(--accent);padding:10px 13px;background:#292333;color:#d8caff;border-radius:5px;font-size:13px}
+@media(max-width:600px){main{padding:16px}.row{flex-direction:column}.panel{padding:15px}}
+</style>
+</head>
+<body><main>
+<div class="top"><div class="logo">Cine<span>Finder</span> Player</div><a href="/">返回首页 ←</a></div>
+<section class="panel">
+<h2 style="margin-top:0">在线播放器</h2>
+<div class="screen"><video id="video" controls playsinline preload="metadata"></video><div id="empty" class="empty">输入你有权播放的视频地址开始播放</div></div>
+<label for="source">视频地址（HTTPS；支持 MP4 或 HLS / m3u8）</label>
+<input id="source" type="url" placeholder="https://example.com/video.m3u8" autocomplete="url">
+<div class="row" style="margin-top:12px"><button id="play">加载并播放</button><button id="clear" class="secondary">清除地址</button></div>
+<p id="message" class="muted" role="status">仅支持你拥有或获准访问的媒体地址。部分跨域源需要服务端正确配置 CORS。</p>
+</section>
+<section class="panel"><h3 style="margin-top:0">播放说明</h3>
+<ul class="muted"><li>MP4 可由浏览器原生播放。</li><li>HLS（m3u8）在支持的浏览器中原生播放；其他浏览器使用 HLS.js。</li><li>如果视频无法播放，请确认链接有效、允许跨域访问，并且不需要额外的授权 Cookie 或请求头。</li><li>此页面不会代理第三方地址，也不会绕过 DRM、付费墙或访问控制。</li></ul>
+<div class="notice">请仅使用自有视频、公共领域内容或获得明确播放授权的媒体源。</div>
+</section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/hls.js@1"></script>
+<script>
+const video=document.getElementById('video'),input=document.getElementById('source'),empty=document.getElementById('empty'),message=document.getElementById('message');
+function say(s){message.textContent=s}
+function reset(){if(video.hlsInstance){video.hlsInstance.destroy();video.hlsInstance=null}video.pause();video.removeAttribute('src');video.load();empty.hidden=false}
+document.getElementById('clear').onclick=()=>{reset();input.value='';say('已清除视频地址。')};
+document.getElementById('play').onclick=()=>{
+ const raw=input.value.trim();let u;
+ try{u=new URL(raw);if(u.protocol!=='https:')throw Error('为保护连接安全，请使用 HTTPS 视频地址。')}catch(e){say(e.message||'请输入有效的视频 URL。');return}
+ reset();empty.hidden=true;
+ if(/\.m3u8($|\?)/i.test(u.href)){
+   if(video.canPlayType('application/vnd.apple.mpegurl')){video.src=u.href;video.play().catch(()=>say('地址已加载；请点击播放器播放，或检查视频访问权限。'))}
+   else if(window.Hls&&Hls.isSupported()){const h=new Hls();video.hlsInstance=h;h.loadSource(u.href);h.attachMedia(video);h.on(Hls.Events.MANIFEST_PARSED,()=>video.play().catch(()=>say('清单已加载；请点击播放。')));h.on(Hls.Events.ERROR,(_e,d)=>{if(d.fatal)say('HLS 播放失败：请检查地址、CORS 或媒体授权。')})}
+   else say('此浏览器不支持 HLS 播放。')
+ }else{video.src=u.href;video.play().catch(()=>say('地址已加载；请点击播放器播放，或检查视频访问权限。'))}
+};
+video.addEventListener('error',()=>say('播放失败。请检查视频地址、格式、跨域设置及访问权限。'));
+</script></body></html>
