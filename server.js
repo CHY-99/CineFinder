@@ -206,6 +206,71 @@ app.get("/api/proxy", async (req, res) => {
   }
 });
 
+// ---- 按需视频流代理（与 Worker 版等价，仅滑音量且源无 CORS 时启用）----
+const STREAM_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
+function rewriteM3u8(text, baseUrl) {
+  const wrap = (u) => { try { return "/api/stream?url=" + encodeURIComponent(new URL(u, baseUrl).toString()); } catch { return u; } };
+  return text.split(/\r?\n/).map((line) => {
+    const t = line.trim();
+    if (!t) return line;
+    if (t.startsWith("#")) return line.replace(/URI="([^"]+)"/g, (m, u) => `URI="${wrap(u)}"`);
+    return wrap(t);
+  }).join("\n");
+}
+app.get("/api/stream", async (req, res) => {
+  const raw = String(req.query.url || "");
+  if (!raw) return res.status(400).json({ ok: false, error: "缺少 url 参数" });
+  try {
+    let current = await assertPublicUrl(raw);
+    let response;
+    for (let hop = 0; hop < 5; hop++) {
+      const headers = { "user-agent": STREAM_UA, accept: "*/*", referer: current.origin + "/" };
+      if (req.headers.range) headers.range = req.headers.range;
+      response = await fetch(current, { redirect: "manual", headers });
+      if ([301, 302, 303, 307, 308].includes(response.status)) {
+        const loc = response.headers.get("location");
+        if (!loc) break;
+        try { response.body && response.body.cancel(); } catch {}
+        current = await assertPublicUrl(new URL(loc, current).toString());
+        continue;
+      }
+      break;
+    }
+    res.set("access-control-allow-origin", "*");
+    res.set("access-control-expose-headers", "content-length, content-range, accept-ranges");
+    res.set("cache-control", "no-store");
+    const ct = response.headers.get("content-type") || "";
+    const looksM3u8 = /mpegurl/i.test(ct) || /\.m3u8(\?|$)/i.test(current.pathname + current.search);
+    if (looksM3u8 && response.ok) {
+      const text = await response.text();
+      if (text.length > 4 * 1024 * 1024) return res.status(413).json({ ok: false, error: "播放列表过大" });
+      if (text.includes("#EXTM3U")) {
+        res.set("content-type", "application/vnd.apple.mpegurl; charset=utf-8");
+        return res.send(rewriteM3u8(text, current.toString()));
+      }
+      res.status(response.status).set("content-type", ct || "text/plain; charset=utf-8");
+      return res.send(text);
+    }
+    for (const h of ["content-type", "content-length", "content-range", "accept-ranges"]) {
+      const v = response.headers.get(h); if (v) res.set(h, v);
+    }
+    if (!response.headers.get("accept-ranges")) res.set("accept-ranges", "bytes");
+    res.status(response.status);
+    if (!response.body) return res.end();
+    const reader = response.body.getReader();
+    req.on("close", () => { try { reader.cancel(); } catch {} });
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!res.write(Buffer.from(value))) await new Promise(r => res.once("drain", r));
+    }
+    res.end();
+  } catch (e) {
+    if (!res.headersSent) res.status(502).json({ ok: false, error: e.message || "流代理失败" });
+    else try { res.end(); } catch {}
+  }
+});
+
 app.get("*", (req, res, next) => {
   if (req.path.startsWith("/api/")) return res.status(404).json({ ok: false, error: "接口不存在" });
   res.sendFile(path.join(__dirname, "public", "index.html"));

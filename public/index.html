@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0b0e14">
-<meta name="cinefinder-build" content="2026-12-30-mini-home-12">
+<meta name="cinefinder-build" content="2026-12-30-vol-proxy-13">
 <title>CineFinder · 影视</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23e50914'/%3E%3Cpath d='M38 30l34 20-34 20z' fill='white'/%3E%3C/svg%3E">
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js" defer></script>
@@ -232,6 +232,13 @@ img{display:block;max-width:100%}
 .p-seek input{flex:1;accent-color:var(--red);height:4px}
 .p-bubble{position:absolute;top:38%;left:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,.72);border-radius:14px;padding:14px 22px;text-align:center;font-weight:800;font-size:18px;display:none;pointer-events:none}
 .p-bubble small{display:block;color:#c3cede;font-weight:600;font-size:13px;margin-top:4px}
+.p-hud{position:absolute;top:42%;left:50%;transform:translate(-50%,-50%);z-index:30;background:rgba(10,14,22,.78);backdrop-filter:blur(6px);border-radius:16px;padding:16px 20px 14px;text-align:center;pointer-events:none;opacity:0;transition:opacity .18s;min-width:150px}
+.p-hud.on{opacity:1}
+.p-hud .hud-icon{font-size:30px;line-height:1}
+.p-hud .hud-pct{font-weight:800;font-size:20px;margin:6px 0 8px;font-variant-numeric:tabular-nums}
+.p-hud .hud-bar{height:6px;border-radius:3px;background:rgba(255,255,255,.25);overflow:hidden}
+.p-hud .hud-fill{height:100%;border-radius:3px;background:linear-gradient(90deg,#ff5a3c,#ffb340);width:0%}
+.p-hud .hud-note{color:#ffd9a8;font-size:12px;font-weight:600;margin-top:8px;display:none}
 .p-eps{position:absolute;top:0;right:0;bottom:0;width:min(340px,86vw);background:rgba(13,17,26,.97);padding:70px 18px 20px;overflow-y:auto;display:none;z-index:15}.p-eps.on{display:block}
 .p-sources{position:absolute;top:0;right:0;bottom:0;width:min(360px,88vw);background:rgba(13,17,26,.97);padding:70px 18px 20px;overflow-y:auto;display:none;z-index:35}.p-sources.on{display:block}
 .p-sources .variant-row{background:#1a2233}
@@ -415,7 +422,7 @@ let subs=store.get("cf_subs",[]);            // {id,name,url,kind,enabled,items,
 let history=store.get("cf_history",[]);      // {item,epName,url,time,duration,at}
 let searchHist=store.get("cf_search_hist",[]);
 let favs=store.get("cf_favs",[]);
-let settings=Object.assign({fit:"cover",rate:1,nativeFs:false,volume:1},store.get("cf_settings",{}));
+let settings=Object.assign({fit:"cover",rate:1,nativeFs:false,volume:1,brightness:1},store.get("cf_settings",{}));
 let tmdbOk=false, tmdbHome=null;
 let siteCache=store.get("cf_site_cache",{});   // api -> {at,items,count,error}
 const siteStatus=new Map();                    // api -> {state,count,error,at}
@@ -1901,7 +1908,7 @@ function openPlayer(it,epIndex,ep,startAt){
   const eps=it.episodes||[];
   const variants=playerVariantsOf(it);
   const urls=[ep.url,...(ep.alts||[])].filter((u,i,a)=>u&&a.indexOf(u)===i);
-  P={item:it,epIndex,ep:{...ep},urls,altIdx:0,hls:null,locked:false,mini:false,gainNode:null,gainState:gainFallbackGlobal?'fallback':'off',audioSrc:null,hideTimer:null,loadTimer:null,stallTimer:null,brightness:1,failed:false,closing:false,hlsRecovered:0,returnToDetail,detailScroll,startAt:startAt||0,playedOnce:false,variants,...prevUi};
+  P={item:it,epIndex,ep:{...ep},urls,altIdx:0,hls:null,locked:false,mini:false,gainNode:null,gainState:'off',audioSrc:null,hideTimer:null,loadTimer:null,stallTimer:null,brightness:Math.max(.3,Math.min(1.5,settings.brightness??1)),proxyMode:false,proxyTried:false,failed:false,closing:false,hlsRecovered:0,returnToDetail,detailScroll,startAt:startAt||0,playedOnce:false,variants,...prevUi};
   box.innerHTML=`
   <div class="p-stage" id="pStage">
   <video id="pVideo" playsinline webkit-playsinline></video>
@@ -1913,6 +1920,7 @@ function openPlayer(it,epIndex,ep,startAt){
   <div class="mini-progress" id="miniProgress"></div>
   <div class="p-loading" id="pLoading"><div class="p-spin"></div><div>正在加载播放源…</div></div>
   <div class="p-bubble" id="pBubble"></div>
+  <div class="p-hud" id="pHud"><div class="hud-icon" id="hudIcon">🔊</div><div class="hud-pct" id="hudPct">100%</div><div class="hud-bar"><div class="hud-fill" id="hudFill"></div></div><div class="hud-note" id="hudNote"></div></div>
   <div class="p-ui" id="pUi">
     <div class="p-top"><div class="t">${esc(it.title)} · ${esc(ep.name||"")}</div>
       ${variants.length>1||urls.length>1?`<button class="btn sm ghost" onclick="openPlayerSources()">换源${variants.length>1?`（${variants.length}）`:""}</button>`:""}
@@ -1944,8 +1952,10 @@ function openPlayer(it,epIndex,ep,startAt){
   document.body.style.overflow="hidden";
   const v=$("#pVideo");
   v.playbackRate=settings.rate;
+  v.style.filter=`brightness(${P.brightness})`;
   try{v.volume=volLevel}catch{}
-  if(P.gainState==="fallback")P.gainState="fallback";
+  if(proxyOrigins.has(originOf(ep.url))&&isCrossOrigin(ep.url))P.proxyMode=true;  // 此源此前滑音量已切代理调音，续集保持
+  if(volFallbackOrigins.has(originOf(ep.url)))P.gainState="fallback";
   v.addEventListener("loadedmetadata",()=>{if(P&&P.startAt>5&&isFinite(v.duration)&&P.startAt<v.duration-10)v.currentTime=P.startAt;const d=$("#pDur");if(d)d.textContent=fmtTime(v.duration)});
   v.addEventListener("timeupdate",()=>{
     if(!v.duration)return;
@@ -1984,14 +1994,22 @@ function armStallTimer(){
     if(v.readyState<3)failCurrentLine("播放源加载超时，可能已失效。换一集或换个源试试。");
   },15000);
 }
+function proxiedUrl(u){return "/api/stream?url="+encodeURIComponent(u)}
 function loadSource(url){
   if(!P)return;const v=$("#pVideo");if(!v)return;
-  // 已接入 WebAudio 增益时，跨域且无 CORS 的新源会变成静音：先探测，不行就重建播放器回退机身音量键
+  // 已切代理调音模式：经本站同源转发（带 CORS），增益可接入
+  if(P.proxyMode&&isCrossOrigin(url)){
+    v.crossOrigin="anonymous";
+    loadSourceReal(proxiedUrl(url),url);
+    return;
+  }
+  // 已接入 WebAudio 增益时，跨域且无 CORS 的新源会变成静音：先探测，不行就切代理，再不行回退
   const hlsJs=/\.m3u8(\?|$)/i.test(url)&&!v.canPlayType("application/vnd.apple.mpegurl")&&window.Hls&&Hls.isSupported();
   if(P.gainNode&&!hlsJs&&isCrossOrigin(url)&&!corsOkOrigins.has(originOf(url))){
-    probeCors(url).then(ok=>{
+    probeCors(url).then(async ok=>{
       if(!P||P.closing)return;
       if(ok){corsOkOrigins.add(originOf(url));const vv=$("#pVideo");if(vv)vv.crossOrigin="anonymous";loadSourceReal(url)}
+      else if(await tryProxyMode(url)){/* 已切代理并开始加载 */}
       else rebuildWithoutGain("这个源不支持网页音量调节，iPhone 请用机身音量键");
     });
     return;
@@ -1999,7 +2017,7 @@ function loadSource(url){
   if(P.gainNode&&isCrossOrigin(url)&&corsOkOrigins.has(originOf(url)))v.crossOrigin="anonymous";
   loadSourceReal(url);
 }
-function loadSourceReal(url){
+function loadSourceReal(url,origUrl){
   if(!P)return;const v=$("#pVideo");if(!v)return;
   P.failed=false;P.hlsRecovered=0;hidePlayerError();setLoading(true);
   if(P.hls){try{P.hls.destroy()}catch{}P.hls=null}
@@ -2009,7 +2027,7 @@ function loadSourceReal(url){
     const vv=$("#pVideo");
     if(!vv||vv.readyState<3)failCurrentLine("播放源加载超时，可能已失效。换一集或换个源试试。");
   },15000);
-  const isHls=/\.m3u8(\?|$)/i.test(url);
+  const isHls=/\.m3u8(\?|$)/i.test(origUrl||url);
   if(isHls&&!v.canPlayType("application/vnd.apple.mpegurl")&&window.Hls&&Hls.isSupported()){
     try{v.removeAttribute("src")}catch{}
     P.hls=new Hls({manifestLoadingTimeOut:12000,levelLoadingTimeOut:12000,fragLoadingTimeOut:20000});
@@ -2024,11 +2042,25 @@ function loadSourceReal(url){
     v.src=url;
   }
   v.playbackRate=settings.rate;
+  v.style.filter=`brightness(${P.brightness})`;
   const pr=v.play();if(pr&&pr.catch)pr.catch(()=>{});
 }
 function hidePlayerError(){const el=$("#pError");if(el){el.classList.remove("on");el.innerHTML=""}}
 function failCurrentLine(msg){
   if(!P||P.closing)return;
+  // 代理调音模式加载失败：先回退原地址直连（不误判源失效、不丢进度），音量改机身键
+  if(P.proxyMode){
+    P.proxyMode=false;
+    proxyOrigins.delete(originOf(P.urls[P.altIdx]||P.ep.url));
+    volFallbackOrigins.add(originOf(P.urls[P.altIdx]||P.ep.url));
+    const v=$("#pVideo");const pos=v?v.currentTime||0:0;
+    P.startAt=pos>1?pos:(P.startAt||0);
+    if(P.gainNode)rebuildWithoutGain("代理调音失败，已恢复直连播放，音量请用机身音量键");
+    else{P.gainState="fallback";const vv=$("#pVideo");if(vv)vv.removeAttribute("crossorigin");
+      toast("代理调音失败，已恢复直连播放，音量请用机身音量键");
+      loadSourceReal(P.urls[P.altIdx]||P.ep.url);}
+    return;
+  }
   markUrlBad(P.urls[P.altIdx]||P.ep.url);
   if(P.altIdx<P.urls.length-1){
     toast("这条线路失效，自动换下一条线路…");
@@ -2158,10 +2190,13 @@ function showUi(keep){const ui=$("#pUi");if(!ui)return;ui.classList.remove("hide
 /* ============ 小窗播放 / 画中画 / 音量增益 ============
    iPhone Safari 的 video.volume 由硬件控制、JS 改了没反应（只有动画），
    改用 WebAudio GainNode 真正控制音量；跨域源无 CORS 时 MediaElementSource
-   输出静音，必须先探测 CORS，探测不过就回退并明确提示用机身音量键。 */
+   输出静音：先探测 CORS，不过就切本站 /api/stream 代理转发（同源带 CORS）再接入，
+   代理也失败才回退直连并明确提示用机身音量键。仅首次滑音量时切换，不默认全量代理。 */
 const IS_IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
-let audioCtx=null,gainFallbackGlobal=false;
-const corsOkOrigins=new Set();
+let audioCtx=null;
+const corsOkOrigins=new Set();       // 已确认带 CORS 的源站
+const proxyOrigins=new Set();        // 已切本站代理调音的源站（续集保持）
+const volFallbackOrigins=new Set();  // 网页调音实在不行、只能机身键的源站
 function originOf(u){try{return new URL(u,location.href).origin}catch{return""}}
 function isCrossOrigin(u){const o=originOf(u);return !!o&&o!==location.origin}
 async function probeCors(url){
@@ -2173,43 +2208,113 @@ async function probeCors(url){
     return r.ok||r.status===206;
   }catch{return false}
 }
+function hud(kind,pct,note){
+  const el=$("#pHud");if(!el)return;
+  const icon=$("#hudIcon"),pc=$("#hudPct"),fill=$("#hudFill"),nt=$("#hudNote");
+  if(icon)icon.textContent=kind==="vol"?(pct===0?"🔇":pct<50?"🔉":"🔊"):"☀️";
+  if(pc)pc.textContent=pct+"%";
+  if(fill)fill.style.width=Math.max(0,Math.min(100,pct))+"%";
+  if(nt){nt.textContent=note||"";nt.style.display=note?"block":"none"}
+  el.classList.add("on");
+  clearTimeout(el._t);el._t=setTimeout(()=>el.classList.remove("on"),900);
+}
 function setVolumeLevel(x){
   volLevel=Math.max(0,Math.min(1,x));
   settings.volume=volLevel;store.set("cf_settings",settings);
   const v=$("#pVideo");
   if(P&&P.gainNode){try{P.gainNode.gain.value=volLevel}catch{}}
-  else if(v){try{v.volume=volLevel;v.muted=volLevel===0}catch{}}
-  if(IS_IOS&&P&&P.gainState==="off")ensureGain();
+  else if(v&&!IS_IOS){try{v.volume=volLevel;v.muted=volLevel===0}catch{}}
+  if(IS_IOS&&P&&(P.gainState==="off"))ensureGain();
 }
-async function ensureGain(){
-  if(!P||P.gainNode||P.gainState==="probing"||P.gainState==="fallback")return;
-  const v=$("#pVideo");if(!v)return;
-  const url=P.urls[P.altIdx]||P.ep.url;
-  const hlsJs=!!P.hls;
-  P.gainState="probing";
-  if(!hlsJs&&isCrossOrigin(url)&&!corsOkOrigins.has(originOf(url))){
-    const ok=await probeCors(url);
-    if(!P||P.closing)return;
-    if(!ok){P.gainState="fallback";gainFallbackGlobal=true;
-      bubble("音量 "+Math.round(volLevel*100)+"%","这个源不支持网页调音，iPhone 请用机身音量键");return}
-    corsOkOrigins.add(originOf(url));
-    // 元素须以 CORS 模式加载才不被污染：保留位置重载一次
-    const pos=v.currentTime||0,wasPaused=v.paused;
-    v.crossOrigin="anonymous";P.startAt=pos>1?pos:(P.startAt||0);
-    loadSourceReal(url);
-    if(wasPaused)setTimeout(()=>{const vv=$("#pVideo");if(vv)vv.pause()},300);
-  }
+function waitCanPlay(timeoutMs){
+  return new Promise(resolve=>{
+    const v=$("#pVideo");if(!v)return resolve(false);
+    if(v.readyState>=3)return resolve(true);
+    let done=false;
+    const finish=ok=>{if(done)return;done=true;clearTimeout(t);
+      v.removeEventListener("canplay",onOk);v.removeEventListener("playing",onOk);resolve(ok)};
+    const onOk=()=>finish(true);
+    const t=setTimeout(()=>finish(v.readyState>=2),timeoutMs||12000);
+    v.addEventListener("canplay",onOk);v.addEventListener("playing",onOk);
+  });
+}
+async function preflightProxy(url){
+  // 先小请求确认本站代理能拿到这个源（m3u8 校验清单、其他看状态码），不行就不切换
+  try{
+    const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),8000);
+    const r=await fetch(proxiedUrl(url),{headers:{Range:"bytes=0-2047"},signal:ctl.signal});
+    clearTimeout(t);
+    if(!(r.ok||r.status===206)){try{r.body&&r.body.cancel()}catch{}return false}
+    if(/\.m3u8(\?|$)/i.test(url)){
+      const text=await r.text();
+      return text.includes("#EXTM3U");
+    }
+    try{r.body&&r.body.cancel()}catch{}
+    return true;
+  }catch{return false}
+}
+async function tryProxyMode(url){
+  if(!P||P.closing)return false;
+  if(!(await preflightProxy(url)))return false;
+  if(!P||P.closing)return false;
+  const v=$("#pVideo");const pos=v?v.currentTime||0:0;
+  if(pos>1)P.startAt=pos;
+  P.proxyMode=true;P.proxyTried=true;
+  proxyOrigins.add(originOf(url));
+  if(v)v.crossOrigin="anonymous";
+  loadSourceReal(proxiedUrl(url),url);
+  return true;
+}
+function attachGain(){
   try{
     audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
-    if(audioCtx.state==="suspended")await audioCtx.resume();
-    if(!P||P.closing||P.gainNode)return;
-    const vv=$("#pVideo");if(!vv)return;
+    if(audioCtx.state==="suspended")audioCtx.resume().catch(()=>{});
+    if(!P||P.closing||P.gainNode)return true;
+    const vv=$("#pVideo");if(!vv)return false;
     const src=audioCtx.createMediaElementSource(vv);
     const gain=audioCtx.createGain();gain.gain.value=volLevel;
     src.connect(gain);gain.connect(audioCtx.destination);
     P.audioSrc=src;P.gainNode=gain;P.gainState="on";
     watchSilence();
-  }catch(e){if(P){P.gainState="fallback";gainFallbackGlobal=true}}
+    return true;
+  }catch(e){
+    if(P){P.gainState="fallback";volFallbackOrigins.add(originOf(P.urls[P.altIdx]||P.ep.url))}
+    return false;
+  }
+}
+async function ensureGain(){
+  if(!P||P.gainNode||P.gainState==="probing"||P.gainState==="fallback")return;
+  const v=$("#pVideo");if(!v)return;
+  const url=P.urls[P.altIdx]||P.ep.url;
+  if(volFallbackOrigins.has(originOf(url))){P.gainState="fallback";return}
+  P.gainState="probing";
+  // hls.js(MSE) 分片走 XHR、能播就说明带 CORS；同源/已确认 CORS/已代理：直接接入
+  if(P.hls||P.proxyMode||!isCrossOrigin(url)||corsOkOrigins.has(originOf(url))){attachGain();return}
+  const ok=await probeCors(url);
+  if(!P||P.closing)return;
+  if(ok){
+    corsOkOrigins.add(originOf(url));
+    const pos=v.currentTime||0,wasPaused=v.paused;
+    v.crossOrigin="anonymous";P.startAt=pos>1?pos:(P.startAt||0);
+    loadSourceReal(url);
+    if(wasPaused)setTimeout(()=>{const vv=$("#pVideo");if(vv)vv.pause()},300);
+    attachGain();return;
+  }
+  // 源无 CORS：切本站代理转发（同源带 CORS）再接入增益，这是 iPhone 真正调音的关键
+  hud("vol",Math.round(volLevel*100),"正在切换调音模式…");
+  if(await tryProxyMode(url)){
+    const ready=await waitCanPlay(12000);
+    if(!P||P.closing)return;
+    if(ready&&P.proxyMode){attachGain();
+      hud("vol",Math.round(volLevel*100),"已切换，滑动可调音量");return}
+    if(!P.proxyMode)return;   // 已被 failCurrentLine 回退直连并提示
+    // 代理加载超时未出画：回退直连保播放
+    failCurrentLine("代理调音加载超时");
+    return;
+  }
+  if(!P||P.closing)return;
+  P.gainState="fallback";volFallbackOrigins.add(originOf(url));
+  hud("vol",Math.round(volLevel*100),"这个源不支持网页调音，请用机身音量键");
 }
 function watchSilence(){
   // 兜底检测：增益已接入但连续采样全静音且在播放，判定源被 CORS 污染，重建回退
@@ -2232,7 +2337,9 @@ function watchSilence(){
 }
 function rebuildWithoutGain(msg){
   if(!P)return;
-  gainFallbackGlobal=true;
+  const url=P.urls[P.altIdx]||P.ep.url;
+  proxyOrigins.delete(originOf(url));
+  volFallbackOrigins.add(originOf(url));
   const{it,epIndex,ep}= {it:P.item,epIndex:P.epIndex,ep:P.ep};
   const v=$("#pVideo");const pos=v?v.currentTime||0:0;
   const wasMini=P.mini;
@@ -2304,7 +2411,7 @@ async function togglePip(){
     if(P&&P.mini&&"ontouchstart"in window===false&&!e.target.closest("button"))restorePlayer();
   });
 })();
-window.__cfAudio=()=>({gain:P&&P.gainNode?P.gainNode.gain.value:null,state:P?P.gainState:null,vol:volLevel,mini:!!(P&&P.mini)});
+window.__cfAudio=()=>({gain:P&&P.gainNode?P.gainNode.gain.value:null,state:P?P.gainState:null,vol:volLevel,mini:!!(P&&P.mini),proxy:!!(P&&P.proxyMode),bright:P?P.brightness:null,filter:(()=>{const v=$("#pVideo");return v?v.style.filter:""})()});
 
 function bindGestures(box){
   if(box._gesturesBound)return;box._gesturesBound=true;
@@ -2330,21 +2437,35 @@ function bindGestures(box){
   box.addEventListener("touchmove",e=>{
     if(!start||!P||P.locked||P.failed)return;const v=$("#pVideo");if(!v)return;const q=pt(e.touches[0]);
     const dx=q.x-start.x,dy=q.y-start.y;
-    if(!start.mode&&Math.max(Math.abs(dx),Math.abs(dy))>14){start.mode=Math.abs(dx)>Math.abs(dy)?"seek":(start.x<start.w/2?"bright":"vol");clearTimeout(longTimer)}
+    if(!start.mode){
+      // 小位移即判定、方向锁定后不跳变：纵向占优=音量/亮度，横向占优=快进
+      if(Math.abs(dy)>8&&Math.abs(dy)>Math.abs(dx)*1.15){
+        // 左右各约 45% 为手势区（比 1/3 更宽），中间 10% 纵向不触发防误触
+        start.mode=start.x<start.w*0.45?"bright":(start.x>start.w*0.55?"vol":"none");
+        clearTimeout(longTimer);
+      }else if(Math.abs(dx)>12&&Math.abs(dx)>Math.abs(dy)*1.15){
+        start.mode="seek";clearTimeout(longTimer);
+      }
+    }
+    if(start.mode&&start.mode!=="none")e.preventDefault();
     if(start.mode==="seek"){
       const ratio=Math.min(1,Math.abs(dx)/220);
       seekDelta=Math.sign(dx)*Math.round(5+ratio*5);
       const target=Math.max(0,Math.min(v.duration||0,start.cur+seekDelta));
       bubble((seekDelta>=0?"快进 ":"快退 ")+Math.abs(seekDelta)+" 秒",fmtTime(target)+" / "+fmtTime(v.duration));
     }else if(start.mode==="vol"){
-      setVolumeLevel(Math.max(0,Math.min(1,start.vol-dy/220)));
-      if(P.gainState==="fallback"){if(!start.volHinted){start.volHinted=true;bubble("音量 "+Math.round(volLevel*100)+"%","iPhone 请用机身音量键")}}
-      else bubble("音量 "+Math.round(volLevel*100)+"%");
+      setVolumeLevel(Math.max(0,Math.min(1,start.vol-dy/180)));
+      const pct=Math.round(volLevel*100);
+      if(P.gainState==="fallback")hud("vol",pct,"请用机身音量键");
+      else if(P.gainState==="probing")hud("vol",pct,"正在切换调音模式…");
+      else hud("vol",pct);
     }else if(start.mode==="bright"){
-      P.brightness=Math.max(.25,Math.min(1.15,start.bright-dy/260));
-      v.style.filter=`brightness(${P.brightness})`;bubble("亮度 "+Math.round(P.brightness/1.15*100)+"%");
+      P.brightness=Math.max(.3,Math.min(1.5,start.bright-dy/200));
+      settings.brightness=P.brightness;store.set("cf_settings",settings);
+      v.style.filter=`brightness(${P.brightness})`;
+      hud("bright",Math.round((P.brightness-.3)/1.2*100));
     }
-  },{passive:true});
+  },{passive:false});
   box.addEventListener("touchend",e=>{
     clearTimeout(longTimer);if(!start||!P)return;const v=$("#pVideo");
     if(longPress&&v){v.playbackRate=settings.rate;bubble(settings.rate+" 倍速")}

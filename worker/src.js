@@ -171,6 +171,74 @@ async function handleProxy(url) {
   }
 }
 
+// ---- 按需视频流代理（仅用户首次滑音量、源无 CORS 时启用）----
+// 目的：让无 CORS 的跨域源经本站同源转发后可接入 WebAudio GainNode 调音。
+// m3u8 内分片/密钥/子清单地址重写为本站代理；其他格式流式透传并转发 Range。
+// 不默认启用，避免全量代理拖慢播放与消耗带宽。
+const STREAM_UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
+function rewriteM3u8(text, baseUrl) {
+  const wrap = (u) => {
+    try { return "/api/stream?url=" + encodeURIComponent(new URL(u, baseUrl).toString()); }
+    catch { return u; }
+  };
+  return text.split(/\r?\n/).map((line) => {
+    const t = line.trim();
+    if (!t) return line;
+    if (t.startsWith("#")) {
+      return line.replace(/URI="([^"]+)"/g, (m, u) => `URI="${wrap(u)}"`);
+    }
+    return wrap(t);
+  }).join("\n");
+}
+async function handleStream(request, url) {
+  const raw = url.searchParams.get("url") || "";
+  if (!raw) return json({ ok: false, error: "缺少 url 参数" }, 400);
+  try {
+    let current = assertPublicUrl(raw);
+    let response;
+    const range = request.headers.get("range");
+    for (let hop = 0; hop < 5; hop++) {
+      const headers = { "user-agent": STREAM_UA, accept: "*/*", referer: current.origin + "/" };
+      if (range) headers.range = range;
+      response = await fetch(current, { redirect: "manual", headers });
+      if ([301, 302, 303, 307, 308].includes(response.status)) {
+        const loc = response.headers.get("location");
+        if (!loc) break;
+        try { response.body && response.body.cancel(); } catch {}
+        current = assertPublicUrl(new URL(loc, current).toString());
+        continue;
+      }
+      break;
+    }
+    const ct = response.headers.get("content-type") || "";
+    const looksM3u8 = /mpegurl/i.test(ct) || /\.m3u8(\?|$)/i.test(current.pathname + current.search);
+    const cors = {
+      "access-control-allow-origin": "*",
+      "access-control-expose-headers": "content-length, content-range, accept-ranges",
+      "cache-control": "no-store",
+    };
+    if (looksM3u8 && response.ok) {
+      const text = await response.text();
+      if (text.length > 4 * 1024 * 1024) return json({ ok: false, error: "播放列表过大" }, 413);
+      if (text.includes("#EXTM3U")) {
+        return new Response(rewriteM3u8(text, current.toString()), {
+          headers: { ...cors, "content-type": "application/vnd.apple.mpegurl; charset=utf-8" },
+        });
+      }
+      return new Response(text, { status: response.status, headers: { ...cors, "content-type": ct || "text/plain; charset=utf-8" } });
+    }
+    const headers = { ...cors };
+    for (const h of ["content-type", "content-length", "content-range", "accept-ranges"]) {
+      const v = response.headers.get(h);
+      if (v) headers[h] = v;
+    }
+    if (!headers["accept-ranges"]) headers["accept-ranges"] = "bytes";
+    return new Response(response.body, { status: response.status, headers });
+  } catch (e) {
+    return json({ ok: false, error: e.message || "流代理失败" }, 502);
+  }
+}
+
 async function handleApi(request, env, url) {
   const c = ctx(env);
   const p = url.pathname;
@@ -240,6 +308,7 @@ async function handleApi(request, env, url) {
   }
   if (p === "/api/source-catalog") return json({ ok: true, items: [], note: "零预置源，请在「我的」添加自己的订阅地址。" });
   if (p === "/api/proxy") return handleProxy(url);
+  if (p === "/api/stream") return handleStream(request, url);
   return json({ ok: false, error: "接口不存在" }, 404);
 }
 
