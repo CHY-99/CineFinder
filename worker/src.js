@@ -105,14 +105,18 @@ function assertPublicUrl(raw) {
 async function handleProxy(url) {
   const raw = url.searchParams.get("url") || "";
   if (!raw) return json({ ok: false, error: "缺少 url 参数" }, 400);
+  const probe = url.searchParams.get("probe") === "1";
   try {
     let current = assertPublicUrl(raw);
     let response;
     for (let hop = 0; hop < 4; hop++) {
       response = await fetch(current, {
         redirect: "manual",
-        signal: AbortSignal.timeout(10000),
-        headers: { "user-agent": "CineFinder/2.0 (+personal subscription fetcher)", accept: "*/*" },
+        signal: AbortSignal.timeout(probe ? 8000 : 10000),
+        headers: probe
+          ? { "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1",
+              accept: "*/*", referer: current.origin + "/", range: "bytes=0-65535" }
+          : { "user-agent": "CineFinder/2.0 (+personal subscription fetcher)", accept: "*/*" },
       });
       if ([301, 302, 303, 307, 308].includes(response.status)) {
         const loc = response.headers.get("location");
@@ -121,6 +125,26 @@ async function handleProxy(url) {
         continue;
       }
       break;
+    }
+    if (probe) {
+      // 轻量可用性检测：只读头部 64KB，不整集下载
+      let head = new Uint8Array(0);
+      try {
+        const reader = response.body.getReader(); const chunks = []; let total = 0;
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          chunks.push(value); total += value.length;
+          if (total >= 65536) { await reader.cancel(); break; }
+        }
+        head = new Uint8Array(Math.min(total, 65536)); let off = 0;
+        for (const ch of chunks) { const part = ch.subarray(0, head.length - off); head.set(part, off); off += part.length; if (off >= head.length) break; }
+      } catch {}
+      const headText = new TextDecoder("utf-8", { fatal: false }).decode(head.subarray(0, 4096));
+      let bin = ""; for (const b of head.subarray(0, 64)) bin += String.fromCharCode(b);
+      return json({ ok: true, probe: true, status: response.status,
+        contentType: response.headers.get("content-type") || "",
+        finalUrl: current.toString(), headText, headB64: btoa(bin) });
     }
     if (!response.ok) return json({ ok: false, error: `订阅源返回 ${response.status}` }, 502);
     const MAX = 5 * 1024 * 1024;

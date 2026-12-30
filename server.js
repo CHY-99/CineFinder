@@ -158,13 +158,16 @@ async function assertPublicUrl(raw) {
 app.get("/api/proxy", async (req, res) => {
   const raw = String(req.query.url || "");
   if (!raw) return res.status(400).json({ ok: false, error: "缺少 url 参数" });
+  const probe = String(req.query.probe || "") === "1";
   try {
     let current = await assertPublicUrl(raw);
     let response;
     for (let hop = 0; hop < 4; hop++) {
       const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 10000);
       try {
-        response = await fetch(current, { redirect: "manual", signal: ctrl.signal, headers: { "user-agent": "CineFinder/2.0 (+personal subscription fetcher)", accept: "*/*" } });
+        response = await fetch(current, { redirect: "manual", signal: ctrl.signal, headers: probe
+          ? { "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1", accept: "*/*", referer: current.origin + "/", range: "bytes=0-65535" }
+          : { "user-agent": "CineFinder/2.0 (+personal subscription fetcher)", accept: "*/*" } });
       } finally { clearTimeout(t); }
       if ([301, 302, 303, 307, 308].includes(response.status)) {
         const loc = response.headers.get("location");
@@ -173,6 +176,21 @@ app.get("/api/proxy", async (req, res) => {
         continue;
       }
       break;
+    }
+    if (probe) {
+      let head = Buffer.alloc(0);
+      try {
+        const reader = response.body.getReader(); const chunks = []; let total = 0;
+        for (;;) { const { done, value } = await reader.read(); if (done) break;
+          chunks.push(Buffer.from(value)); total += value.length;
+          if (total >= 65536) { await reader.cancel(); break; } }
+        head = Buffer.concat(chunks).subarray(0, 65536);
+      } catch {}
+      return res.json({ ok: true, probe: true, status: response.status,
+        contentType: response.headers.get("content-type") || "",
+        finalUrl: current.toString(),
+        headText: head.subarray(0, 4096).toString("utf8"),
+        headB64: head.subarray(0, 64).toString("base64") });
     }
     if (!response.ok) return res.status(502).json({ ok: false, error: `订阅源返回 ${response.status}` });
     const MAX = 5 * 1024 * 1024;
