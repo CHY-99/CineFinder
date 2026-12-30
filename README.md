@@ -51,6 +51,22 @@ TMDB_ACCESS_TOKEN=你的令牌 npm start   # 不配 TMDB 也能跑，只是没�
 
 注意：Vercel 免费版函数有执行时长限制，订阅代理已做 10 秒超时；订阅数据存在浏览器本地，换设备需重新添加。
 
+## 部署到 Cloudflare Workers（免费，推荐）
+
+Worker 版入口在 `worker/`：`worker/src.js` 是源码模板，`worker/build.mjs` 把 `public/index.html` 内嵌生成可直接部署的 `worker/worker.js`；接口与 `server.js` 等价，零预置源。
+
+方式一，Workers Builds 连 GitHub 自动部署：
+
+1. 先在本地或 CI 跑 `node worker/build.mjs` 生成最新 `worker/worker.js` 并提交（改了 `public/index.html` 或 `worker/src.js` 后要重新生成）。
+2. Cloudflare 控制台 → Workers & Pages → Create → Import a repository，选本仓库；构建命令填 `node worker/build.mjs`，部署命令填 `npx wrangler deploy`（`wrangler.jsonc` 已配好：name=cinefinder、main=worker/worker.js、vars DEFAULT_REGION=CN、workers_dev=true）。
+3. 部署完成后用 `https://cinefinder.<你的子域>.workers.dev` 打开；手机浏览器「添加到主屏幕」即可当 App 用。以后推 GitHub 自动重新部署。
+
+方式二，本地 wrangler 手动部署：`node worker/build.mjs && npx wrangler deploy`。
+
+TMDB Key 不要写进仓库：`npx wrangler secret put TMDB_ACCESS_TOKEN`，或在控制台 Worker → Settings → Variables 添加加密变量 `TMDB_ACCESS_TOKEN` / `TMDB_API_KEY`。没配 Key 时订阅照常能用，TMDB 接口返回中文未配置提示。
+
+与 Node 版的差异：Workers 没有 `dns.lookup`，`/api/proxy` 的 SSRF 防护改为拦截 localhost/.local/.internal 主机名与私网/回环/链路本地/云元数据 IP 字面量（含整数形式 IP），重定向逐跳复检，10 秒超时、5MB 上限不变；Cloudflare fetch 本身也不会连到内网地址。
+
 ## 部署到普通 Node / Altare / NAS
 
 任何能跑 Node ≥ 20 的环境都可以：

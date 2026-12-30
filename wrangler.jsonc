@@ -1,0 +1,13 @@
+{
+  // CineFinder Cloudflare Worker 配置（Workers Builds 自动部署用）
+  // 构建命令填：node worker/build.mjs（把 public/index.html 内嵌进 worker/worker.js）
+  "name": "cinefinder",
+  "main": "worker/worker.js",
+  "compatibility_date": "2025-12-01",
+  "workers_dev": true,
+  "vars": {
+    "DEFAULT_REGION": "CN"
+  }
+  // TMDB Key 不要写在这里：用 wrangler secret put TMDB_ACCESS_TOKEN
+  // 或在 Cloudflare 控制台 Worker 设置里添加加密变量 TMDB_ACCESS_TOKEN / TMDB_API_KEY
+}
