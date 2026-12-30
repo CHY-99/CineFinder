@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b0e14">
-<meta name="cinefinder-build" content="2026-12-30-sub-parse-2">
+<meta name="cinefinder-build" content="2026-12-30-source-home-3">
 <title>CineFinder · 影视</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23e50914'/%3E%3Cpath d='M38 30l34 20-34 20z' fill='white'/%3E%3C/svg%3E">
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js" defer></script>
@@ -68,7 +68,14 @@ img{display:block;max-width:100%}
 .ai-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;align-items:center}.ai-chips .lbl{color:var(--gold);font-size:13px;font-weight:700}
 .ai-chip{background:rgba(255,179,64,.14);border:1px solid rgba(255,179,64,.4);color:#ffd9a8;border-radius:999px;padding:5px 12px;font-size:13px}
 .kw{display:flex;gap:9px;flex-wrap:wrap}.kw button{background:var(--card);border:1px solid var(--line);padding:8px 15px;border-radius:999px;color:#dbe3f2}
-.official{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}.official a{background:var(--card2);border:1px solid var(--line);padding:10px 18px;border-radius:999px;font-weight:700;font-size:14px}
+.load-banner{display:flex;align-items:center;gap:10px;background:var(--bg2);border:1px solid var(--line);border-radius:14px;padding:12px 16px;margin-top:14px;color:#dbe3f2;font-size:14px;flex-wrap:wrap}
+.load-banner .spin{width:16px;height:16px;flex:none;border-radius:50%;border:2px solid rgba(255,255,255,.2);border-top-color:var(--red);animation:spin .8s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.load-banner button{margin-left:auto;color:var(--gold);font-weight:700}
+.site-row{display:flex;align-items:center;gap:10px;padding:10px 2px;border-top:1px solid var(--line);font-size:14px;min-width:0}
+.site-row .grow{flex:1;min-width:0}.site-row b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.site-row small{color:var(--muted);display:block;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.site-row .st-ok{color:#7be2a8}.site-row .st-fail{color:#ff8a8a}.site-row .st-load{color:var(--gold)}
 .src-tag{display:inline-block;background:rgba(46,204,113,.16);color:#7be2a8;border-radius:5px;padding:1px 6px;font-size:11px;margin-right:5px}
 .filters{display:grid;gap:12px;margin:18px 0 22px}.filter-line{display:flex;gap:9px;align-items:center;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}.filter-line::-webkit-scrollbar{display:none}
 .filter-line .fl{flex:none;color:var(--muted);font-size:13px;width:36px}
@@ -191,7 +198,11 @@ let history=store.get("cf_history",[]);      // {item,epName,url,time,duration,a
 let searchHist=store.get("cf_search_hist",[]);
 let favs=store.get("cf_favs",[]);
 let settings=Object.assign({fit:"cover",rate:1},store.get("cf_settings",{}));
-let tmdbOk=false, tmdbHome=null, remoteLatest=[], remoteLoaded=false;
+let tmdbOk=false, tmdbHome=null;
+let siteCache=store.get("cf_site_cache",{});   // api -> {at,items,count,error}
+const siteStatus=new Map();                    // api -> {state,count,error,at}
+let loadState={loading:false,done:0,total:0,ok:0,failed:0};
+for(const [api,c] of Object.entries(siteCache))siteStatus.set(api,{state:c.error&&!c.count?"fail":"ok",count:c.count||(c.items||[]).length,error:c.error||"",at:c.at||0});
 let currentView="home", homeCat="全部", heroIdx=0, heroTimer=null;
 const CATS=["全部","电影","电视剧","动漫","综艺"];
 const saveSubs=()=>store.set("cf_subs",subs);
@@ -222,27 +233,32 @@ function go(v){currentView=v;$$(".view").forEach(el=>el.classList.toggle("on",el
 
 /* ============ 订阅解析（零预置源，全部由用户添加） ============ */
 function normCat(raw,title=""){
-  const s=String(raw||"");
+  const s=String(raw||"").trim();
   if(/动漫|动画|番剧|anime/i.test(s))return"动漫";
-  if(/综艺|真人秀|脱口秀/i.test(s))return"综艺";
-  if(/电视剧|连续剧|剧集|国产剧|韩剧|美剧|日剧|港剧|台剧|泰剧|英剧/i.test(s))return"电视剧";
-  if(/电影|影片|movie/i.test(s))return"电影";
+  if(/综艺|真人秀|脱口秀|晚会/i.test(s))return"综艺";
+  if(/电视剧|连续剧|剧集|短剧|国产剧|韩剧|美剧|日剧|港剧|台剧|泰剧|英剧|网剧|电视/i.test(s)||/剧$/.test(s))return"电视剧";
+  if(/电影|影片|movie|动作片|喜剧片|科幻片|恐怖片|爱情片|剧情片|战争片|纪录片|动画片/i.test(s)||/片$/.test(s))return"电影";
   return s||"电影";
 }
 function parsePlayUrl(str){
-  // AppleCMS: 线路1集名$地址#集名$地址 $$$ 线路2...
-  const eps=[];if(!str)return eps;
-  String(str).split("$$$").forEach((line,li)=>{
+  // AppleCMS: 线路1集名$地址#集名$地址 $$$ 线路2... 多线路时选直链最多的一条
+  if(!str)return[];
+  const lines=String(str).split("$$$").map((line,li)=>{
+    const eps=[];
     line.split("#").forEach(part=>{
       const seg=part.trim();if(!seg)return;
       const i=seg.indexOf("$");
       if(i>0)eps.push({name:seg.slice(0,i).trim()||`第${eps.length+1}集`,url:seg.slice(i+1).trim(),line:li+1});
       else if(/^https?:\/\//.test(seg))eps.push({name:`第${eps.length+1}集`,url:seg,line:li+1});
     });
-  });
-  return eps.filter(e=>/^https?:\/\//.test(e.url));
+    return eps.filter(e=>/^https?:\/\//.test(e.url));
+  }).filter(l=>l.length);
+  if(!lines.length)return[];
+  const direct=l=>l.filter(e=>/\.(m3u8|mp4|webm)(\?|$)/i.test(e.url)).length;
+  lines.sort((a,b)=>direct(b)-direct(a)||b.length-a.length);
+  return lines[0];
 }
-function normItem(raw,source){
+function normItem(raw,source,opts={}){
   if(!raw||typeof raw!=="object")return null;
   const title=raw.title||raw.name||raw.vod_name||raw.vodName||"";
   if(!title)return null;
@@ -252,14 +268,17 @@ function normItem(raw,source){
   const playUrl=raw.playUrl||raw.play_url||raw.url||raw.link||(episodes[0]?.url||"");
   if(!episodes.length&&playUrl&&/\.(m3u8|mp4|webm)(\?|$)/i.test(playUrl))episodes=[{name:"正片",url:playUrl}];
   const genres=raw.genres||raw.genre||raw.vod_class||raw.class||"";
+  const abs=u=>{u=String(u||"").trim();if(!u||/^https?:\/\//i.test(u)||u.startsWith("data:"))return u;
+    try{return new URL(u,opts.api||location.href).href}catch{return u}};
+  const ratingRaw=raw.rating||raw.score||raw.vod_score||raw.rate||"";
   return{
     id:uid(),title:String(title).trim(),
-    poster:raw.poster||raw.pic||raw.vod_pic||raw.cover||raw.image||raw.img||"",
-    backdrop:raw.backdrop||raw.vod_pic_slide||raw.banner||raw.poster||raw.pic||raw.vod_pic||raw.cover||"",
+    poster:abs(raw.poster||raw.pic||raw.vod_pic||raw.cover||raw.image||raw.img||""),
+    backdrop:abs(raw.backdrop||raw.vod_pic_slide||raw.banner||raw.poster||raw.pic||raw.vod_pic||raw.cover||""),
     year:String(raw.year||raw.vod_year||raw.releaseYear||"").slice(0,4),
     category:normCat(raw.category||raw.type_name||raw.type||raw.vod_type),
     area:raw.area||raw.vod_area||raw.region||raw.country||"",
-    rating:raw.rating||raw.score||raw.vod_score||raw.rate||"",
+    rating:(parseFloat(ratingRaw)>0?String(ratingRaw):""),
     overview:String(raw.overview||raw.vod_content||raw.content||raw.description||raw.desc||"").replace(/<[^>]+>/g,"").trim(),
     remarks:raw.remarks||raw.vod_remarks||raw.note||raw.updateInfo||"",
     genres:Array.isArray(genres)?genres:String(genres).split(/[,，\/\s]+/).filter(Boolean),
@@ -267,7 +286,9 @@ function normItem(raw,source){
     director:raw.vod_director||raw.director||"",
     episodes,playUrl,source:source||"我的订阅",
     popularity:Number(raw.popularity||raw.vod_hits||raw.hits||0)||0,
-    updated:raw.vod_time||raw.updated||raw.updateTime||""
+    updated:raw.vod_time||raw.updated||raw.updateTime||raw.last||"",
+    vodId:String(raw.vod_id||raw.id||opts.vodId||""),
+    siteApi:opts.api||raw.siteApi||"",siteName:opts.siteName||raw.siteName||""
   };
 }
 /* ---- JSON 容错：注释 / 尾随逗号 / 单引号 / BOM / 前后杂字符 ---- */
@@ -427,7 +448,7 @@ function parseDirectLines(t,sourceName){
   if(items.length&&matched>=Math.ceil(lines.length*0.6))return items;
   return null;
 }
-function parseAppleCmsXml(t,sourceName){
+function parseAppleCmsXml(t,sourceName,opts={}){
   if(!/<video[\s>]/i.test(t))return null;
   const pick=(block,tag)=>{
     const m=block.match(new RegExp("<"+tag+"[^>]*>([\\s\\S]*?)</"+tag+">","i"));
@@ -435,15 +456,21 @@ function parseAppleCmsXml(t,sourceName){
     return m[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,"$1")
       .replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'").replace(/&amp;/g,"&").trim();
   };
+  const classMap={};
+  for(const m of t.matchAll(/<ty[^>]*id=["']?(\d+)["']?[^>]*>([\s\S]*?)<\/ty>/gi))
+    classMap[m[1]]=m[2].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,"$1").trim();
   const items=[];
   for(const m of t.matchAll(/<video[^>]*>([\s\S]*?)<\/video>/gi)){
     const b=m[1];
     const dds=[...b.matchAll(/<dd[^>]*>([\s\S]*?)<\/dd>/gi)].map(x=>x[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,"$1").trim()).filter(Boolean);
+    const tid=pick(b,"tid");
     const it=normItem({
-      title:pick(b,"name"),poster:pick(b,"pic"),year:pick(b,"year"),category:pick(b,"type"),
+      id:pick(b,"id"),title:pick(b,"name"),poster:pick(b,"pic"),year:pick(b,"year"),
+      category:pick(b,"type")||classMap[tid]||"",
       area:pick(b,"area"),remarks:pick(b,"note")||pick(b,"remarks"),overview:pick(b,"des"),
-      cast:pick(b,"actor"),director:pick(b,"director"),vod_play_url:dds.join("$$$")
-    },sourceName);
+      cast:pick(b,"actor"),director:pick(b,"director"),vod_play_url:dds.join("$$$"),
+      last:pick(b,"last"),vod_score:pick(b,"score")
+    },sourceName,opts);
     if(it)items.push(it);
   }
   return items.length?items:null;
@@ -531,34 +558,193 @@ async function resolveSubscription(parsed,sourceName){
 async function parseSubscriptionAsync(text,sourceName){
   return resolveSubscription(parseSubscriptionText(text,sourceName),sourceName);
 }
-async function fetchViaProxy(url){
-  const r=await fetch("/api/proxy?url="+encodeURIComponent(url));
+async function fetchViaProxy(url,timeoutMs=14000){
+  const ctl=new AbortController();const timer=setTimeout(()=>ctl.abort(),timeoutMs);
+  let r;try{r=await fetch("/api/proxy?url="+encodeURIComponent(url),{signal:ctl.signal});}
+  catch(e){throw new Error(e.name==="AbortError"?"请求超时":(e.message||"网络错误"))}
+  finally{clearTimeout(timer)}
   const text=await r.text();
   if(!r.ok){let msg="拉取失败";try{msg=JSON.parse(text).error||msg}catch{}throw new Error(msg)}
   return text;
 }
 function enabledSubs(){return subs.filter(s=>s.enabled!==false)}
 function localItems(){return enabledSubs().flatMap(s=>(s.items||[]))}
-function tvboxSites(){return enabledSubs().flatMap(s=>(s.sites||[]).map(site=>({...site,subName:s.name})))}
-async function fetchSourceList(site,keyword){
-  // AppleCMS / TVBox type=1 接口：ac=list&at=json&wd=关键词 或 pg=1
-  const base=site.api;if(!/^https?:\/\//.test(base))return[];
-  const sep=base.includes("?")?"&":"?";
-  const url=base+sep+"ac=list&at=json"+(keyword?("&wd="+encodeURIComponent(keyword)):"&pg=1");
-  const text=await fetchViaProxy(url);
-  try{return parseSubscriptionText(text,site.name).items||[]}catch{return[]}
+function tvboxSites(){
+  const seen=new Set(),out=[];
+  for(const s of enabledSubs())for(const site of s.sites||[]){
+    if(seen.has(site.api))continue;seen.add(site.api);out.push({...site,subName:s.name});
+  }
+  return out;
 }
-async function loadRemoteLatest(){
-  if(remoteLoaded)return;remoteLoaded=true;
-  const sites=tvboxSites().slice(0,6);if(!sites.length)return;
-  const results=await Promise.allSettled(sites.map(s=>fetchSourceList(s,"")));
-  remoteLatest=results.flatMap(r=>r.status==="fulfilled"?r.value:[]);
+/* ============ 接口源引擎：目录拉取 / 搜索查源 / 缓存 ============ */
+function siteKey(site){return site.api}
+function buildApiUrl(api,params){
+  try{
+    const u=new URL(api);
+    for(const k of ["ac","at","wd","pg","ids","t"])u.searchParams.delete(k);
+    for(const [k,v] of Object.entries(params))u.searchParams.set(k,v);
+    return u.href;
+  }catch{
+    const sep=api.includes("?")?"&":"?";
+    return api+sep+Object.entries(params).map(([k,v])=>k+"="+encodeURIComponent(v)).join("&");
+  }
+}
+function parseSourceResponse(text,site){
+  const opts={api:site.api,siteName:site.name};
+  const t=String(text||"").trim();
+  if(!t)return[];
+  if(t.startsWith("<"))return parseAppleCmsXml(t,site.name,opts)||[];
+  let data;try{data=parseLooseJson(t)}catch{return[]}
+  const classMap={};
+  const cls=data.class||data.classes||data.type||[];
+  if(Array.isArray(cls))for(const c of cls){
+    const id=c.type_id??c.id??c.tid, name=c.type_name||c.name||c.title;
+    if(id!==undefined&&name)classMap[String(id)]=name;
+  }
+  let list=[];
+  if(Array.isArray(data))list=data;
+  else if(Array.isArray(data.list))list=data.list;
+  else if(Array.isArray(data.data))list=data.data;
+  else if(data.data&&Array.isArray(data.data.list))list=data.data.list;
+  else if(Array.isArray(data.items))list=data.items;
+  const items=[];
+  for(const raw of list){
+    if(!raw||typeof raw!=="object")continue;
+    const cat=raw.type_name||classMap[String(raw.type_id??raw.tid??"")]||raw.category||"";
+    const it=normItem({...raw,category:cat},site.name,opts);
+    if(it)items.push(it);
+  }
+  return items;
+}
+const itemScore=it=>(it.poster?2:0)+((it.episodes||[]).length?3:0)+(it.overview?1:0);
+async function fetchSiteVariants(site,paramSets,timeoutMs=11000){
+  // 逐个尝试参数组合；拿到带海报/播放地址的结果就停，否则留作兜底继续试
+  let fallback=[],lastErr=null;
+  for(const params of paramSets){
+    try{
+      const text=await fetchViaProxy(buildApiUrl(site.api,params),timeoutMs);
+      const items=parseSourceResponse(text,site);
+      if(items.length){
+        if(items.some(it=>itemScore(it)>=3))return items;
+        if(items.length>fallback.length)fallback=items;
+      }
+    }catch(e){lastErr=e}
+  }
+  if(fallback.length)return fallback;
+  if(lastErr)throw lastErr;
+  return[];
+}
+async function fetchSiteCatalog(site){
+  const isXml=String(site.type)==="0";
+  const sets=isXml
+    ?[{ac:"videolist",pg:1},{ac:"list",pg:1}]
+    :[{ac:"videolist",pg:1},{ac:"list",pg:1},{ac:"detail",pg:1}];
+  let items=await fetchSiteVariants(site,sets);
+  // 第一页不够丰富时再补一页，让分类行有内容（失败不影响已有）
+  if(items.length&&items.length<40){
+    try{
+      const more=await fetchSiteVariants(site,[{ac:"videolist",pg:2}],8000);
+      const seen=new Set(items.map(i=>i.title+"|"+i.year));
+      for(const it of more)if(!seen.has(it.title+"|"+it.year))items.push(it);
+    }catch{}
+  }
+  return items.slice(0,80);
+}
+async function fetchSiteSearch(site,keyword){
+  const isXml=String(site.type)==="0";
+  const sets=isXml
+    ?[{ac:"videolist",wd:keyword},{ac:"list",wd:keyword}]
+    :[{ac:"videolist",wd:keyword},{ac:"detail",wd:keyword},{ac:"list",wd:keyword}];
+  return fetchSiteVariants(site,sets,11000);
+}
+async function fetchSiteDetail(site,vodId){
+  const isXml=String(site.type)==="0";
+  const sets=isXml
+    ?[{ac:"videolist",ids:vodId}]
+    :[{ac:"detail",ids:vodId},{ac:"videolist",ids:vodId}];
+  const items=await fetchSiteVariants(site,sets,11000);
+  return items.find(i=>String(i.vodId)===String(vodId))||items[0]||null;
+}
+function trimForCache(items){
+  return items.map(it=>({...it,
+    overview:(it.overview||"").slice(0,300),
+    cast:(it.cast||[]).slice(0,8),
+    episodes:it.vodId?(it.episodes||[]).slice(0,3):(it.episodes||[]).slice(0,60)
+  }));
+}
+function saveSiteCache(){
+  try{localStorage.setItem("cf_site_cache",JSON.stringify(siteCache))}
+  catch{
+    // 超额时只保留每个源前 30 条再存一次
+    try{const slim={};for(const [k,c] of Object.entries(siteCache))slim[k]={...c,items:(c.items||[]).slice(0,30)};
+      localStorage.setItem("cf_site_cache",JSON.stringify(slim));}catch{}
+  }
+}
+function remoteItems(){
+  const out=[];
+  for(const site of tvboxSites()){
+    const c=siteCache[siteKey(site)];
+    if(c&&c.items)out.push(...c.items);
+  }
+  return out;
+}
+async function pool(items,limit,fn){
+  let idx=0;const workers=Array.from({length:Math.min(limit,items.length)},async()=>{
+    while(idx<items.length){const cur=items[idx++];await fn(cur);}
+  });
+  await Promise.all(workers);
+}
+let sourcesLoadingPromise=null;
+function loadSources(opts={}){
+  if(sourcesLoadingPromise&&!opts.force)return sourcesLoadingPromise;
+  const sites=tvboxSites();
+  if(!sites.length){loadState={loading:false,done:0,total:0,ok:0,failed:0};return Promise.resolve()}
+  const now=Date.now();
+  const todo=sites.filter(site=>{
+    if(opts.force||opts.onlyApi===site.api)return true;
+    const c=siteCache[siteKey(site)];
+    return !c||!c.count||now-(c.at||0)>15*60*1000;
+  });
+  if(opts.onlyApi&&!todo.length)return Promise.resolve();
+  if(!todo.length){loadState={loading:false,done:sites.length,total:sites.length,
+    ok:sites.filter(x=>(siteCache[siteKey(x)]||{}).count).length,
+    failed:sites.filter(x=>!(siteCache[siteKey(x)]||{}).count).length};return Promise.resolve()}
+  loadState={loading:true,done:sites.length-todo.length,total:sites.length,
+    ok:sites.filter(x=>!todo.includes(x)&&(siteCache[siteKey(x)]||{}).count).length,failed:0};
   if(currentView==="home")renderHome();
+  if(currentView==="mine")renderMine();
+  sourcesLoadingPromise=(async()=>{
+    await pool(todo,4,async site=>{
+      const key=siteKey(site);
+      siteStatus.set(key,{state:"loading",count:(siteCache[key]||{}).count||0,error:"",at:Date.now()});
+      try{
+        const items=await fetchSiteCatalog(site);
+        if(!items.length)throw new Error("接口没有返回内容");
+        siteCache[key]={at:Date.now(),items:trimForCache(items),count:items.length,error:""};
+        siteStatus.set(key,{state:"ok",count:items.length,error:"",at:Date.now()});
+        loadState.ok++;
+      }catch(e){
+        const prev=siteCache[key];
+        siteCache[key]={at:Date.now(),items:prev?.items||[],count:prev?.count||0,error:e.message||"拉取失败"};
+        siteStatus.set(key,{state:prev?.count?"ok":"fail",count:prev?.count||0,error:e.message||"拉取失败",at:Date.now()});
+        if(!prev?.count)loadState.failed++;else loadState.ok++;
+      }
+      loadState.done++;saveSiteCache();
+      if(currentView==="home")renderHome();
+      if(currentView==="mine")renderMine();
+      if(currentView==="discover")renderDiscover();
+    });
+    loadState.loading=false;sourcesLoadingPromise=null;
+    if(currentView==="home")renderHome();
+    if(currentView==="mine")renderMine();
+  })();
+  return sourcesLoadingPromise;
 }
+function refreshSite(api){loadSources({force:true,onlyApi:api});toast("正在重新加载这个源…")}
 function allHomeItems(){
-  const local=[...localItems(),...remoteLatest];
+  const local=[...localItems(),...remoteItems()];
   if(local.length)return local;
-  if(tmdbHome)return [...(tmdbHome.trending||[]),...(tmdbHome.latest||[]),...(tmdbHome.popular||[])];
+  if(!subs.length&&tmdbHome)return [...(tmdbHome.trending||[]),...(tmdbHome.latest||[]),...(tmdbHome.popular||[])];
   return [];
 }
 function dedupe(items){
@@ -576,7 +762,7 @@ function posterHtml(it){
   return`<div class="poster">${inner}${it.rating?`<span class="badge-rate">${esc(it.rating)}</span>`:""}${it.remarks?`<span class="badge-remark">${esc(it.remarks)}</span>`:""}</div>`;
 }
 function cardHtml(it){
-  return`<div class="card" onclick="openDetail('${reg(it)}')">${posterHtml(it)}<h3>${esc(it.title)}</h3><p>${esc([it.year,it.category,it.area].filter(Boolean).join(" · "))}</p></div>`;
+  return`<div class="card" onclick="openDetail('${reg(it)}')">${posterHtml(it)}<h3>${esc(it.title)}</h3><p>${it.source?`<span class="src-tag">${esc(it.source)}</span>`:""}${esc([it.year,it.category,it.area].filter(Boolean).join(" · "))}</p></div>`;
 }
 function rowSection(title,items,moreCat){
   if(!items.length)return"";
@@ -584,11 +770,23 @@ function rowSection(title,items,moreCat){
   <div class="row-scroll">${items.slice(0,20).map(cardHtml).join("")}</div></section>`;
 }
 function emptyStateHtml(){
+  const sites=tvboxSites();
+  if(sites.length&&loadState.loading)
+    return`<div class="empty"><div class="ic">${ICONS.film}</div><h2>正在加载订阅内容…</h2>
+    <p>已加载 ${loadState.done}/${loadState.total} 个源，内容到了就会出现在这里，稍等一下。</p></div>`;
+  if(sites.length)
+    return`<div class="empty"><div class="ic">${ICONS.film}</div><h2>订阅源暂时没加载到内容</h2>
+    <p>${loadState.failed?`有 ${loadState.failed} 个源拉取失败，`:""}可能是源接口暂时不可用。可以重试一次，或去「我的」看每个源的状态。</p>
+    <button class="btn primary" onclick="loadSources({force:true})">重新加载订阅</button>
+    <button class="btn" onclick="go('mine')" style="margin-left:8px">查看源状态</button></div>`;
   return`<div class="empty"><div class="ic">${ICONS.film}</div><h2>还没有影视内容</h2>
   <p>CineFinder 不内置任何资源站。把你自己的订阅地址添加进来，首页就会像爱奇艺、优酷、腾讯视频一样出现轮播推荐、分类海报墙和排行榜；添加后还能多源一起搜、直接播放。</p>
   <button class="btn primary" onclick="go('mine')">去添加订阅地址</button>
-  ${tmdbOk?"":`<p style="margin:18px 0 0;font-size:13px">也可以在部署环境里配置 TMDB_ACCESS_TOKEN，先用 TMDB 的热门影视填充首页。</p>`}
   </div>`;
+}
+function loadBannerHtml(){
+  if(!loadState.loading||!loadState.total)return"";
+  return`<div class="load-banner"><span class="spin"></span><span>正在加载订阅内容…已加载 ${loadState.done}/${loadState.total} 个源</span></div>`;
 }
 </script>
 <script>
@@ -597,9 +795,10 @@ function renderHome(){
   const el=$("#view-home");
   const all=dedupe(allHomeItems());
   const filtered=homeCat==="全部"?all:all.filter(i=>i.category===homeCat);
-  let html=`<div class="chips">${CATS.map(c=>`<button class="chip ${c===homeCat?"on":""}" onclick="homeCat='${c}';renderHome()">${c}</button>`).join("")}</div>`;
+  let html=`<div class="chips">${CATS.map(c=>`<button class="chip ${c===homeCat?"on":""}" onclick="homeCat='${c}';renderHome()">${c}</button>`).join("")}</div>`+loadBannerHtml();
   if(!all.length){el.innerHTML=html+emptyStateHtml();return;}
-  const heroPool=(filtered.length?filtered:all).filter(i=>i.backdrop||i.poster);
+  const heroPool=(filtered.length?filtered:all).filter(i=>i.backdrop||i.poster)
+    .sort((a,b)=>((b.popularity||0)-(a.popularity||0))||((parseFloat(b.rating)||0)-(parseFloat(a.rating)||0))||String(b.updated||"").localeCompare(String(a.updated||"")));
   const heroItems=heroPool.slice(0,6);
   if(heroIdx>=heroItems.length)heroIdx=0;
   if(heroItems.length)html+=`<div class="hero" id="hero">${heroItems.map((it,i)=>`
@@ -636,7 +835,7 @@ function renderHome(){
     <div class="rank-row">${rank.map((it,i)=>`<div class="rank-card" onclick="openDetail('${reg(it)}')"><div class="rank-num">${i+1}</div>${posterHtml(it)}</div>`).join("")}</div></section>`;
   for(const cat of ["电影","电视剧","动漫","综艺"]){
     if(homeCat!=="全部"&&homeCat!==cat)continue;
-    html+=rowSection(cat,all.filter(i=>i.category===cat),cat);
+    html+=rowSection(cat,all.filter(i=>i.category===cat).sort((a,b)=>String(b.updated||b.year).localeCompare(String(a.updated||a.year))||(b.popularity||0)-(a.popularity||0)),cat);
   }
   if(!filtered.length)html+=`<div class="empty"><h2>「${homeCat}」分类暂时没有内容</h2><p>你的订阅里还没有这个分类的条目，可以去「发现」看看其他分类，或再添加一个订阅。</p><button class="btn primary" onclick="go('mine')">添加订阅</button></div>`;
   el.innerHTML=html;
@@ -682,25 +881,22 @@ function matchAI(it,cond){
   return true;
 }
 /* ============ 搜索页 ============ */
-let searchState={q:"",cond:null,results:null,loading:false};
+let searchState={q:"",cond:null,results:null,loading:false,progress:null};
 const HOT_KW=["2024 科幻电影","韩国悬疑剧","热门电影","国产剧","动漫","综艺","高分剧情电影","2025 电视剧"];
-function officialLinks(q){const e=encodeURIComponent(q);
-  return[["爱奇艺","https://so.iqiyi.com/so/q_"+e],["腾讯视频","https://v.qq.com/x/search/?q="+e],["优酷","https://so.youku.com/search_video/q_"+e],["哔哩哔哩","https://search.bilibili.com/all?keyword="+e],["芒果TV","https://so.mgtv.com/so/k-"+e]];}
 function renderSearch(){
   const el=$("#view-search");const s=searchState;
-  let html=`<h1 class="page-title">搜索</h1><p class="page-sub">一个搜索框，同时搜你添加的全部订阅源${tmdbOk?"和 TMDB":""}，结果统一展示。试试「2024 科幻电影」「韩国悬疑剧」这种说法，AI 会自动拆条件。</p>
+  let html=`<h1 class="page-title">搜索</h1><p class="page-sub">一个搜索框，同时搜你添加的全部订阅源，结果统一展示，点开直接在 App 里播放。试试「2024 科幻电影」「韩国悬疑剧」这种说法，AI 会自动拆条件。</p>
   <div class="search-box"><div class="field">${ICONS.search.replace("<svg",'<svg width="20" height="20"')}
     <input id="searchInput" placeholder="输入片名、演员、导演，或一句话描述…" value="${esc(s.q)}" enterkeyhint="search"></div>
     <button class="go" onclick="doSearch()">搜索</button></div>`;
   if(s.cond&&s.cond.chips.length)html+=`<div class="ai-chips"><span class="lbl">AI 已理解</span>${s.cond.chips.map((c,i)=>`<button class="ai-chip" title="点掉这个条件" onclick="dropCond(${i})">${esc(c)} ✕</button>`).join("")}</div>`;
-  if(s.loading)html+=`<div class="grid" style="margin-top:26px">${"<div class=skel></div>".repeat(10)}</div><p style="color:var(--muted);text-align:center">正在多源同时搜索…</p>`;
+  if(s.loading&&!(s.results&&s.results.length))html+=`<div class="grid" style="margin-top:26px">${"<div class=skel></div>".repeat(10)}</div><p style="color:var(--muted);text-align:center">正在搜索你的订阅源…${s.progress?`已查 ${s.progress.done}/${s.progress.total} 个源`:""}</p>`;
   else if(s.results){
-    html+=`<section class="section"><div class="sec-head"><h2>「${esc(s.q)}」的结果</h2><span style="color:var(--muted);font-size:13px">共 ${s.results.length} 条</span></div>`;
+    html+=`<section class="section"><div class="sec-head"><h2>「${esc(s.q)}」的结果</h2><span style="color:var(--muted);font-size:13px">${s.loading&&s.progress?`正在查源 ${s.progress.done}/${s.progress.total} · `:""}共 ${s.results.length} 条</span></div>`;
     if(s.results.length)html+=`<div class="grid">${s.results.map(it=>`<div><div class="card" onclick="openDetail('${reg(it)}')">${posterHtml(it)}<h3>${esc(it.title)}</h3><p><span class="src-tag">${esc(it.source||"订阅")}</span>${esc([it.year,it.category].filter(Boolean).join(" · "))}</p></div></div>`).join("")}</div>`;
-    else html+=`<div class="empty"><h2>没搜到「${esc(s.q)}」</h2><p>${subs.length?"你的订阅源里没有这部，可以换个关键词，或去官方平台看看。":"你还没有添加订阅，先去「我的」添加订阅地址，之后就能在这里多源搜索。也可以先去官方平台搜一下。"}</p>
+    else if(!s.loading)html+=`<div class="empty"><h2>没搜到「${esc(s.q)}」</h2><p>${subs.length?`已查 ${s.progress?s.progress.total:0} 个订阅源，都没有这部，可以换个关键词，或确认订阅源在「我的」里加载正常。`:"你还没有添加订阅，先去「我的」添加订阅地址，之后就能在这里多源搜索。"}</p>
       ${subs.length?"":'<button class="btn primary" onclick="go(\'mine\')">去添加订阅</button>'}</div>`;
-    html+=`<div class="panel"><h3>去官方平台看</h3><p class="hint">以下为各平台官方搜索页，在新窗口打开，会员与版权规则以平台为准。</p>
-      <div class="official">${officialLinks(s.cond?.keyword||s.q).map(([n,u])=>`<a href="${u}" target="_blank" rel="noopener">${n}</a>`).join("")}</div></div></section>`;
+    html+=`</section>`;
   }else{
     html+=`<section class="section"><div class="sec-head"><h2>热门搜索</h2></div><div class="kw">${HOT_KW.map(k=>`<button onclick="quickSearch('${k}')">${k}</button>`).join("")}</div></section>`;
     if(searchHist.length)html+=`<section class="section"><div class="sec-head"><h2>搜索历史</h2><button class="more" onclick="searchHist=[];store.set('cf_search_hist',[]);renderSearch()">清空</button></div>
@@ -718,6 +914,14 @@ function dropCond(i){
   c.chips=[c.year&&("年份 "+c.year),c.area&&("地区 "+c.area),c.genre&&("类型 "+c.genre),c.category&&("分类 "+c.category),c.keyword&&("关键词 "+c.keyword)].filter(Boolean);
   doSearch(true);
 }
+function matchSoft(it,cond){
+  // 源已按关键词搜过；年份/分类等条件只在条目有该字段时才过滤，避免误杀
+  if(cond.year&&it.year&&String(it.year)!==cond.year)return false;
+  if(cond.category&&it.category&&["电影","电视剧","动漫","综艺"].includes(it.category)&&it.category!==cond.category)return false;
+  if(cond.genre&&(it.genres||[]).length&&!(it.genres||[]).join(" ").includes(cond.genre))return false;
+  if(cond.area&&it.area&&!it.area.includes(cond.area.replace("中国大陆","中国"))&&!(cond.area==="中国大陆"&&/中国|内地|大陆/.test(it.area)))return false;
+  return true;
+}
 async function doSearch(keepCond){
   const q=($("#searchInput")?.value||searchState.q||"").trim();
   if(!q){toast("先输入想看的影视名称");return}
@@ -725,18 +929,34 @@ async function doSearch(keepCond){
   if(!keepCond)searchState.cond=parseAIQuery(q);
   const cond=searchState.cond;
   searchHist=[q,...searchHist.filter(x=>x!==q)].slice(0,20);store.set("cf_search_hist",searchHist);
-  searchState.loading=true;renderSearch();
-  const kw=cond.keyword||q;
-  const jobs=[];
-  // 1) 本地订阅目录
-  jobs.push(Promise.resolve(dedupe([...localItems(),...remoteLatest]).filter(it=>matchAI(it,cond))));
-  // 2) TVBox/AppleCMS 源接口
-  for(const site of tvboxSites().slice(0,8))jobs.push(fetchSourceList(site,kw).then(items=>items.filter(it=>matchAI(it,{...cond,keyword:""}))).catch(()=>[]));
-  // 3) TMDB
-  if(tmdbOk)jobs.push(fetch("/api/search?q="+encodeURIComponent(kw)).then(r=>r.json()).then(d=>(d.items||[]).map(x=>normTmdb(x)).filter(it=>matchAI(it,{...cond,keyword:""}))).catch(()=>[]));
-  const results=dedupe((await Promise.all(jobs)).flat());
-  results.sort((a,b)=>((b.episodes?.length?1:0)-(a.episodes?.length?1:0))||((parseFloat(b.rating)||0)-(parseFloat(a.rating)||0)));
-  searchState.results=results;searchState.loading=false;
+  const kw=(cond.keyword||"").trim();
+  const sites=tvboxSites();
+  searchState.loading=true;searchState.results=[];
+  searchState.progress={done:0,total:kw?sites.length:0};
+  renderSearch();
+  const found=new Map();
+  const addItems=items=>{
+    for(const it of items){
+      const k=(it.title||"").replace(/\s+/g,"")+"|"+(it.year||"")+"|"+(it.source||"");
+      if(!found.has(k)||(it.episodes?.length||0)>(found.get(k).episodes?.length||0))found.set(k,it);
+    }
+    searchState.results=[...found.values()].sort((a,b)=>((b.episodes?.length?1:0)-(a.episodes?.length?1:0))||((parseFloat(b.rating)||0)-(parseFloat(a.rating)||0)));
+    if(currentView==="search")renderSearch();
+  };
+  // 1) 本地目录 + 已缓存的源内容，先出结果
+  addItems(dedupe([...localItems(),...remoteItems()]).filter(it=>matchAI(it,cond)));
+  // 2) 逐源查接口（并发上限 5），到一个显示一个
+  if(kw&&sites.length){
+    await pool(sites,5,async site=>{
+      try{
+        const items=await fetchSiteSearch(site,kw);
+        addItems(items.filter(it=>matchSoft(it,cond)));
+      }catch{}
+      searchState.progress.done++;
+      if(currentView==="search")renderSearch();
+    });
+  }
+  searchState.loading=false;
   if(currentView==="search")renderSearch();
 }
 function normTmdb(x){
@@ -776,6 +996,7 @@ async function openDetail(id){
   let it=itemRegistry.get(id);if(!it)return;
   detailItem=it;renderDetail(it);
   $("#detailOverlay").classList.add("on");$("#detailOverlay").scrollTop=0;document.body.style.overflow="hidden";
+  ensureDetail(it);
   if(it.tmdbId&&tmdbOk){
     try{const d=await(await fetch(`/api/details/${it.mediaType||"movie"}/${it.tmdbId}`)).json();
       if(d.ok&&d.item){const merged={...it,...normTmdb(d.item),episodes:it.episodes,playUrl:it.playUrl,source:it.source,cast:d.item.cast||[],related:(d.item.related||[]).map(normTmdb),genres:d.item.genres||it.genres,area:d.item.area||it.area};
@@ -784,6 +1005,24 @@ async function openDetail(id){
   }
 }
 function closeDetail(){$("#detailOverlay").classList.remove("on");document.body.style.overflow=""}
+async function ensureDetail(it){
+  // 目录条目可能只有海报没有选集：按 vod_id 回源里补详情（选集/简介/演员）
+  if(!it||!it.vodId||!it.siteApi)return it;
+  if((it.episodes||[]).length>3&&it.overview)return it;
+  try{
+    const full=await fetchSiteDetail({name:it.siteName||it.source,api:it.siteApi},it.vodId);
+    if(full){
+      const merged={...it,...full,id:it.id,
+        poster:full.poster||it.poster,backdrop:full.backdrop||it.backdrop,
+        overview:full.overview||it.overview,episodes:(full.episodes||[]).length?full.episodes:it.episodes,
+        playUrl:full.playUrl||it.playUrl,source:it.source};
+      itemRegistry.set(it.id,merged);
+      if(detailItem&&detailItem.id===it.id){detailItem=merged;renderDetail(merged);}
+      return merged;
+    }
+  }catch{}
+  return it;
+}
 function isFav(it){return favs.some(f=>f.title===it.title&&f.year===it.year)}
 function toggleFav(id){const it=itemRegistry.get(id);if(!it)return;
   if(isFav(it)){favs=favs.filter(f=>!(f.title===it.title&&f.year===it.year));toast("已取消收藏")}
@@ -801,7 +1040,7 @@ function renderDetail(it){
       <div><h1>${esc(it.title)}</h1>
       <div class="hero-meta">${it.rating?`<span class="rate">${esc(it.rating)} 分</span>`:""}<span>${esc(it.year||"")}</span><span>${esc(it.area||"")}</span><span>${esc(it.category||"")}</span><span>${esc((it.genres||[]).join(" / "))}</span>${it.remarks?`<span>${esc(it.remarks)}</span>`:""}</div>
       <div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:6px">
-        <button class="btn primary" onclick="playItem('${reg(it)}',0)">${ICONS.play} ${eps.length?"立即播放":"去官方平台看"}</button>
+        <button class="btn primary" onclick="playItem('${reg(it)}',0)">${ICONS.play} ${eps.length?"立即播放":(it.vodId?"加载播放地址":"暂无播放地址")}</button>
         <button class="btn" onclick="toggleFav('${reg(it)}')">${ICONS.heart.replace("<svg",'<svg width="16" height="16"')} ${isFav(it)?"已收藏":"收藏"}</button>
       </div></div>
     </div>
@@ -814,8 +1053,6 @@ function renderDetail(it){
       <div class="ep-grid">${eps.map((e,i)=>`<button class="ep-btn" onclick="playItem('${reg(it)}',${i})">${esc(e.name)}</button>`).join("")}</div></section>`:""}
     ${(it.cast||[]).length?`<section class="section"><div class="sec-head"><h2>演员</h2></div>
       <div class="cast-row">${it.cast.map(c=>`<div class="cast">${c.avatar?`<img src="${esc(c.avatar)}" onerror="this.outerHTML='<div class=ava>${esc((c.name||"?")[0])}</div>'">`:`<div class="ava">${esc((c.name||"?")[0])}</div>`}<div style="font-size:13px;margin-top:6px">${esc(c.name)}</div><small>${esc(c.character||"")}</small></div>`).join("")}</div></section>`:""}
-    <section class="section"><div class="sec-head"><h2>官方平台</h2></div>
-      <div class="official">${officialLinks(it.title).map(([n,u])=>`<a href="${u}" target="_blank" rel="noopener">${n} 搜「${esc(it.title)}」</a>`).join("")}</div></section>
     ${related.length?rowSection("相关推荐",related):""}
   </div>`;
 }
@@ -823,12 +1060,15 @@ function renderDetail(it){
 let P=null; // {item,epIndex,hls,locked,hideTimer}
 function fmtTime(s){if(!isFinite(s)||s<0)s=0;s=Math.floor(s);const h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;
   return (h?h+":":"")+String(m).padStart(2,"0")+":"+String(x).padStart(2,"0")}
-function playItem(id,epIndex){
-  const it=itemRegistry.get(id);if(!it)return;
+async function playItem(id,epIndex){
+  let it=itemRegistry.get(id);if(!it)return;
+  if(!(it.episodes||[]).length&&it.vodId&&it.siteApi){
+    toast("正在向源里加载播放地址…");
+    it=await ensureDetail(it);
+  }
   const eps=it.episodes||[];
   if(!eps.length&&!it.playUrl){
-    toast("这条没有可直连播放的地址，已为你打开官方平台搜索");
-    window.open(officialLinks(it.title)[0][1],"_blank","noopener");return;
+    toast("这个源里暂时没有可播放的地址，换一个源或换一集试试");return;
   }
   const ep=eps[epIndex]||{name:"正片",url:it.playUrl};
   openPlayer(it,epIndex,ep);
@@ -986,8 +1226,24 @@ function renderHistory(){
 }
 /* ============ 我的：订阅管理 / 收藏 / 设置 ============ */
 function subSummary(s){
-  if(s.kind==="tvbox")return`TVBox 配置 · ${s.sites?.length||0} 个可搜索源`;
+  if(s.kind==="tvbox"){
+    const loaded=(s.sites||[]).reduce((n,site)=>n+((siteCache[site.api]||{}).count||0),0);
+    return`接口源订阅 · ${s.sites?.length||0} 个源${loaded?` · 已加载 ${loaded} 条内容`:""}`;
+  }
   return`${s.kind==="m3u"?"M3U 播放列表":"影视目录"} · ${s.items?.length||0} 条`;
+}
+function siteRowsHtml(s){
+  if(!(s.sites||[]).length)return"";
+  return s.sites.map(site=>{
+    const st=siteStatus.get(site.api);
+    let status;
+    if(loadState.loading&&(!st||st.state==="loading"))status=`<span class="st-load">正在加载…</span>`;
+    else if(st&&st.state==="ok")status=`<span class="st-ok">已加载 ${st.count} 条</span>${st.error?` · 上次刷新失败：${esc(st.error)}`:""}`;
+    else if(st&&st.state==="fail")status=`<span class="st-fail">加载失败：${esc(st.error||"接口无响应")}</span>`;
+    else status="尚未加载";
+    return`<div class="site-row"><div class="grow"><b>${esc(site.name)}</b><small>${status}</small></div>
+      <button class="icon-btn" title="重新加载这个源" onclick="refreshSite('${esc(site.api)}')">${ICONS.refresh}</button></div>`;
+  }).join("");
 }
 function renderMine(){
   const el=$("#view-mine");
@@ -1011,11 +1267,12 @@ function renderMine(){
   <div class="panel"><h3>我的订阅（${subs.length}）</h3>
     ${subs.length?subs.map(s=>`<div class="sub-item">
       <div class="grow"><b>${esc(s.name)}</b><small>${subSummary(s)}${s.updatedAt?" · 更新于 "+new Date(s.updatedAt).toLocaleString("zh-CN"):""}</small>
-      <small>${esc(s.url||"本地添加")}</small></div>
+      <small>${esc(s.url||"本地添加")}</small>${siteRowsHtml(s)}</div>
       ${s.url?`<button class="icon-btn" title="刷新" onclick="refreshSub('${s.id}')">${ICONS.refresh}</button>`:""}
       <button class="switch ${s.enabled!==false?"on":""}" title="启用/停用" onclick="toggleSub('${s.id}')"></button>
       <button class="icon-btn" title="删除" onclick="delSub('${s.id}')">${ICONS.trash}</button>
     </div>`).join(""):`<p class="hint" style="margin:0">还没有订阅。用上面的方式添加第一个，首页马上就有内容。</p>`}
+    ${tvboxSites().length?`<div class="btn-row"><button class="btn ghost sm" onclick="loadSources({force:true});toast('正在重新加载全部源…')">${loadState.loading?`正在加载源内容 ${loadState.done}/${loadState.total}…`:"重新加载全部源内容"}</button></div>`:""}
   </div>
 
   <div class="panel"><h3>我的收藏（${favs.length}）</h3>
@@ -1023,20 +1280,20 @@ function renderMine(){
   </div>
 
   <div class="panel"><h3>设置</h3>
-    <p class="hint">TMDB 状态：${tmdbOk?"已配置，首页和搜索会用 TMDB 海报/评分/演员信息补充。":"未配置。在部署环境变量里设置 TMDB_ACCESS_TOKEN 后，首页可用 TMDB 热门填充、详情有演员表；不配置也不影响订阅使用。"}</p>
+    <p class="hint">首页推荐、分类、排行榜和搜索结果全部来自你添加的订阅源，点开直接在 App 内播放。</p>
     <div class="btn-row">
       <button class="btn ghost sm" onclick="settings.fit=settings.fit==='cover'?'contain':'cover';store.set('cf_settings',settings);renderMine();toast('播放画面：'+(settings.fit==='cover'?'填充铺满':'适应画面'))">播放画面：${settings.fit==="cover"?"填充铺满":"适应画面"}</button>
       <button class="btn danger sm" onclick="clearCache()">清理缓存</button>
     </div>
-    <p class="hint" style="margin-top:14px">合规说明：CineFinder 零预置源，不提供、不内置任何第三方资源站；播放内容来自你自己添加的订阅，官方平台内容跳转其官方 App/网站，不绕过会员与版权限制。</p>
+    <p class="hint" style="margin-top:14px">说明：CineFinder 零预置源，不提供、不内置任何第三方资源站；播放内容来自你自己添加的订阅。</p>
   </div>`;
 }
 function addSubRecord(name,url,parsed){
   const rec={id:uid(),name,url:url||"",kind:parsed.kind,enabled:true,items:parsed.items||[],sites:parsed.sites||[],updatedAt:Date.now()};
-  subs.unshift(rec);saveSubs();remoteLoaded=false;remoteLatest=[];
+  subs.unshift(rec);saveSubs();
   const skipNote=parsed.skipped?`，跳过 ${parsed.skipped} 个网页不支持的站点`:"";
-  toast((parsed.kind==="tvbox"?`已添加，包含 ${rec.sites.length} 个可搜索源，去首页/搜索试试`:`已添加 ${rec.items.length} 条影视，去首页看看`)+skipNote);
-  loadRemoteLatest();renderMine();
+  toast((parsed.kind==="tvbox"?`已添加 ${rec.sites.length} 个源，正在加载源内容到首页…`:`已添加 ${rec.items.length} 条影视，去首页看看`)+skipNote);
+  renderMine();loadSources({force:true});
 }
 async function addSubByUrl(){
   const url=$("#subUrl").value.trim();
@@ -1068,16 +1325,17 @@ async function refreshSub(id){
   toast("正在刷新订阅…");
   try{const parsed=await parseSubscriptionAsync(await fetchViaProxy(s.url),s.name);
     s.kind=parsed.kind;s.items=parsed.items||[];s.sites=parsed.sites||[];s.updatedAt=Date.now();
-    saveSubs();remoteLoaded=false;remoteLatest=[];loadRemoteLatest();renderMine();toast("订阅已刷新");}
+    saveSubs();renderMine();loadSources({force:true});toast("订阅已刷新，正在重新加载源内容");}
   catch(e){toast("刷新失败："+e.message)}
 }
-function toggleSub(id){const s=subs.find(x=>x.id===id);if(!s)return;s.enabled=s.enabled===false?true:false;saveSubs();remoteLoaded=false;remoteLatest=[];loadRemoteLatest();renderMine()}
+function toggleSub(id){const s=subs.find(x=>x.id===id);if(!s)return;s.enabled=s.enabled===false?true:false;saveSubs();renderMine();loadSources()}
 function delSub(id){const s=subs.find(x=>x.id===id);if(!s)return;
   if(!confirm(`删除订阅「${s.name}」？`))return;
-  subs=subs.filter(x=>x.id!==id);saveSubs();remoteLoaded=false;remoteLatest=[];loadRemoteLatest();renderMine();toast("已删除订阅")}
+  subs=subs.filter(x=>x.id!==id);saveSubs();renderMine();toast("已删除订阅")}
 function clearCache(){
   if(!confirm("清理观看历史、搜索历史和缓存？订阅和收藏会保留。"))return;
   history=[];searchHist=[];store.set("cf_history",[]);store.set("cf_search_hist",[]);
+  siteCache={};siteStatus.clear();try{localStorage.removeItem("cf_site_cache")}catch{}
   renderMine();toast("缓存已清理");
 }
 /* ============ 初始化 ============ */
@@ -1086,14 +1344,14 @@ function clearCache(){
   try{
     const cfg=await(await fetch("/api/config")).json();
     tmdbOk=!!cfg.tmdbConfigured;
-    if(tmdbOk&&!localItems().length){
+    if(tmdbOk&&!subs.length){
       const home=await(await fetch("/api/home")).json();
       if(home.ok){const conv=a=>(a||[]).map(normTmdb);
         tmdbHome={hero:conv(home.hero),trending:conv(home.trending),latest:conv(home.latest),popular:conv(home.popular)};
         if(currentView==="home")renderHome();}
     }
   }catch{}
-  loadRemoteLatest();
+  loadSources();
 })();
 </script>
 </body>
