@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="theme-color" content="#0b0e14">
-<meta name="cinefinder-build" content="2026-12-30-longpress-fix-11">
+<meta name="cinefinder-build" content="2026-12-30-mini-home-12">
 <title>CineFinder · 影视</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23e50914'/%3E%3Cpath d='M38 30l34 20-34 20z' fill='white'/%3E%3C/svg%3E">
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js" defer></script>
@@ -290,6 +290,90 @@ img,video{-webkit-user-drag:none;-webkit-touch-callout:none}
 input,textarea,select,.p-overview,.overview{
   -webkit-user-select:text;user-select:text;-webkit-touch-callout:default;
 }
+
+/* ============ 小窗播放（迷你播放器） ============ */
+.player.mini{inset:auto;right:12px;bottom:calc(var(--nav-h) + 14px + env(safe-area-inset-bottom));
+  width:min(48vw,320px);height:auto;aspect-ratio:16/9;z-index:160;border-radius:14px;overflow:hidden;
+  background:#000;box-shadow:0 18px 44px rgba(0,0,0,.65);border:1px solid rgba(255,255,255,.18);
+  touch-action:none;cursor:pointer}
+@media(min-width:900px){.player.mini{bottom:18px;width:360px}}
+.player.mini .p-stage{position:absolute;inset:0;height:100%;min-height:0}
+.player.mini .p-below,.player.mini .p-ui,.player.mini .p-back,.player.mini .p-eps,.player.mini .p-sources{display:none!important}
+.player.mini .p-error{padding:8px}.player.mini .p-error-card{padding:12px}.player.mini .p-error-card p{display:none}
+.mini-bar{position:absolute;left:0;right:0;bottom:0;z-index:45;display:none;align-items:center;gap:4px;
+  padding:16px 8px 6px;background:linear-gradient(0deg,rgba(0,0,0,.78),transparent)}
+.player.mini .mini-bar{display:flex}
+.mini-bar .mini-title{flex:1;min-width:0;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini-bar button{width:34px;height:34px;flex:none;border-radius:50%;background:rgba(0,0,0,.55);border:1px solid rgba(255,255,255,.25);
+  display:flex;align-items:center;justify-content:center;color:#fff}
+.mini-bar button svg{width:17px;height:17px}
+.mini-progress{position:absolute;left:0;bottom:0;height:3px;background:var(--red);z-index:46;width:0;display:none}
+.player.mini .mini-progress{display:block}
+.p-center-flash{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) scale(.8);z-index:12;width:74px;height:74px;
+  border-radius:50%;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;color:#fff;
+  opacity:0;pointer-events:none;transition:opacity .18s,transform .18s}
+.p-center-flash svg{width:36px;height:36px}
+.p-center-flash.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
+
+/* ============ 首页爱优腾式改版 ============ */
+.top-actions{display:flex;gap:2px;flex:none}
+.top-actions button{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:#dbe3f2}
+.top-actions button:active{background:rgba(255,255,255,.12)}
+.top-actions svg{width:22px;height:22px}
+.chan-nav{display:flex;gap:22px;overflow-x:auto;scrollbar-width:none;padding:14px 2px 0;margin-bottom:12px;
+  border-bottom:1px solid var(--line);-webkit-overflow-scrolling:touch}
+.chan-nav::-webkit-scrollbar{display:none}
+.chan-nav button{flex:none;padding:2px 1px 11px;font-size:16px;color:var(--muted);font-weight:600;position:relative}
+.chan-nav button.on{color:#fff;font-weight:800;font-size:17px}
+.chan-nav button.on::after{content:"";position:absolute;left:50%;transform:translateX(-50%);bottom:-1px;
+  width:26px;height:3px;border-radius:3px;background:linear-gradient(90deg,var(--red),var(--orange))}
+.hero{border-radius:18px;aspect-ratio:16/8.6;min-height:0;margin-top:4px}
+.hero-info{bottom:40px}
+.hero-desc{-webkit-line-clamp:1}
+.quick-row{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin:18px 0 4px}
+.quick-row button{display:flex;flex-direction:column;align-items:center;gap:7px;padding:10px 0 8px;font-size:13px;color:#dbe3f2;font-weight:600}
+.quick-row .qic{width:48px;height:48px;border-radius:16px;display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(145deg,#26314a,#161e2e);border:1px solid var(--line)}
+.quick-row .qic svg{width:23px;height:23px}
+.quick-row button:nth-child(1) .qic{color:var(--gold)}
+.quick-row button:nth-child(2) .qic{color:#ff7a1a}
+.quick-row button:nth-child(3) .qic{color:#4cc2ff}
+.quick-row button:nth-child(4) .qic{color:#ff5a7a}
+.quick-row button:nth-child(5) .qic{color:#2ecc71}
+.section{margin-top:26px}
+.sec-head h2{font-size:20px;font-weight:800;display:flex;align-items:center;gap:8px}
+.sec-head h2::before{content:"";width:4px;height:19px;border-radius:3px;background:linear-gradient(180deg,var(--red),var(--orange))}
+.card h3{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;white-space:normal;line-height:1.35;min-height:2.7em}
+.card p{white-space:nowrap}
+.poster{border-radius:12px}
+.rank-card{position:relative}
+.rank-badge{position:absolute;top:-6px;left:-2px;z-index:3;min-width:26px;height:26px;padding:0 6px;border-radius:8px 8px 8px 2px;
+  background:rgba(0,0,0,.75);color:#fff;font-weight:900;font-size:15px;display:flex;align-items:center;justify-content:center}
+.rank-badge.r1{background:linear-gradient(135deg,#ffb340,#ff7a1a)}
+.rank-badge.r2{background:linear-gradient(135deg,#d7dee9,#93a5bd);color:#1a2233}
+.rank-badge.r3{background:linear-gradient(135deg,#e08a4c,#b85c28)}
+.cont-row{display:grid;grid-auto-flow:column;grid-auto-columns:min(72vw,300px);gap:14px;overflow-x:auto;padding-bottom:8px;scrollbar-width:none}
+.cont-row::-webkit-scrollbar{display:none}
+.cont-card{cursor:pointer}
+.cont-card .wide{position:relative;border-radius:12px;overflow:hidden;aspect-ratio:16/9;background:linear-gradient(150deg,#26314a,#141b2a)}
+.cont-card .wide img{width:100%;height:100%;object-fit:cover}
+.cont-card .wide .ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-weight:800;padding:14px;text-align:center}
+.cont-card .wide .play-ic{position:absolute;right:10px;bottom:12px;width:36px;height:36px;border-radius:50%;
+  background:rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.35);display:flex;align-items:center;justify-content:center;color:#fff}
+.cont-card .wide .play-ic svg{width:17px;height:17px;margin-left:2px}
+.cont-card .progress{position:absolute;left:0;right:0;bottom:0;margin:0;height:4px;border-radius:0;background:rgba(255,255,255,.25)}
+.cont-card h3{font-size:15px;margin:9px 2px 3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cont-card p{margin:0 2px;color:var(--muted);font-size:12px}
+.skel-row{display:grid;grid-auto-flow:column;grid-auto-columns:118px;gap:14px;overflow:hidden}
+.skel-row .skel{aspect-ratio:2/3}
+.ptr-hint{text-align:center;color:var(--muted);font-size:13px;height:0;overflow:hidden;transition:height .2s}
+@media(max-width:640px){
+  .hero{aspect-ratio:16/10.5;min-height:0}
+  .hero-info{bottom:36px;left:16px;right:16px}
+  .hero-info h1{font-size:26px}
+  .top-actions button{width:36px;height:36px}
+  .search-pill{padding:9px 12px}
+}
 </style>
 </head>
 <body>
@@ -298,8 +382,12 @@ input,textarea,select,.p-overview,.overview{
   <nav class="desk-nav" id="deskNav"></nav>
   <button class="search-pill" onclick="openSearch()">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-    <span>搜电影、电视剧、动漫、综艺、演员…</span>
+    <span id="searchHint">搜电影、电视剧、动漫、综艺、演员…</span>
   </button>
+  <div class="top-actions">
+    <button aria-label="观看历史" onclick="go('history')" id="topHistBtn"></button>
+    <button aria-label="我的收藏" onclick="go('mine')" id="topFavBtn"></button>
+  </div>
 </div></header>
 
 <main class="wrap">
@@ -327,12 +415,13 @@ let subs=store.get("cf_subs",[]);            // {id,name,url,kind,enabled,items,
 let history=store.get("cf_history",[]);      // {item,epName,url,time,duration,at}
 let searchHist=store.get("cf_search_hist",[]);
 let favs=store.get("cf_favs",[]);
-let settings=Object.assign({fit:"cover",rate:1,nativeFs:false},store.get("cf_settings",{}));
+let settings=Object.assign({fit:"cover",rate:1,nativeFs:false,volume:1},store.get("cf_settings",{}));
 let tmdbOk=false, tmdbHome=null;
 let siteCache=store.get("cf_site_cache",{});   // api -> {at,items,count,error}
 const siteStatus=new Map();                    // api -> {state,count,error,at}
 let loadState={loading:false,done:0,total:0,ok:0,failed:0};
 for(const [api,c] of Object.entries(siteCache))siteStatus.set(api,{state:c.error&&!c.count?"fail":"ok",count:c.count||(c.items||[]).length,error:c.error||"",at:c.at||0});
+let volLevel=Math.max(0,Math.min(1,settings.volume??1));
 let currentView="home", homeCat="全部", heroIdx=0, heroTimer=null;
 const CATS=["全部","电影","电视剧","动漫","综艺"];
 const saveSubs=()=>store.set("cf_subs",subs);
@@ -355,11 +444,14 @@ const ICONS={
  expand:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
  compress:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3v5H3M16 3v5h5M8 21v-5H3M16 21v-5h5"/></svg>',
  list:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>',
+ pip:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="2"/><rect x="12" y="12" width="7" height="5" rx="1" fill="currentColor" stroke="none"/></svg>',
+ x:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M6 6l12 12M18 6L6 18"/></svg>',
  share:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="12" r="2.6"/><circle cx="17.5" cy="5.5" r="2.6"/><circle cx="17.5" cy="18.5" r="2.6"/><path d="m8.4 10.8 6.7-4M8.4 13.2l6.7 4"/></svg>'};
 const NAV=[["home","首页",ICONS.home],["search","搜索",ICONS.search],["discover","发现",ICONS.compass],["history","历史",ICONS.clock],["mine","我的",ICONS.user]];
+$("#topHistBtn").innerHTML=ICONS.clock;$("#topFavBtn").innerHTML=ICONS.heart;
 $("#bottomNav").innerHTML=NAV.map(([v,n,i])=>`<button data-nav="${v}" onclick="${v==="search"?"openSearch()":`go('${v}')`}">${i}<span>${n}</span></button>`).join("");
 $("#deskNav").innerHTML=NAV.map(([v,n])=>`<button data-nav="${v}" onclick="${v==="search"?"openSearch()":`go('${v}')`}">${n}</button>`).join("");
-function go(v){currentView=v;$$(".view").forEach(el=>el.classList.toggle("on",el.id==="view-"+v));
+function go(v){if(P&&$("#player").classList.contains("on")&&!P.mini)minimizePlayer();currentView=v;$$(".view").forEach(el=>el.classList.toggle("on",el.id==="view-"+v));
  $$("[data-nav]").forEach(b=>b.classList.toggle("on",b.dataset.nav===v));window.scrollTo({top:0});
  ({home:renderHome,search:renderSearch,discover:renderDiscover,history:renderHistory,mine:renderMine})[v]();}
 
@@ -1230,11 +1322,18 @@ function posterHtml(it){
   return`<div class="poster">${inner}${it.rating?`<span class="badge-rate">${esc(it.rating)}</span>`:""}${it.remarks?`<span class="badge-remark">${esc(it.remarks)}</span>`:""}</div>`;
 }
 function cardHtml(it){
-  return`<div class="card" onclick="openDetail('${reg(it)}')">${posterHtml(it)}<h3>${esc(it.title)}</h3><p>${sourceTagHtml(it)}${esc([it.year,it.category,it.area].filter(Boolean).join(" · "))}</p></div>`;
+  const sub=[(it.genres||[]).slice(0,2).join("/"),(it.cast||[]).slice(0,2).map(c=>c.name||c).join("/"),it.year,it.area].filter(Boolean).join(" · ");
+  return`<div class="card" onclick="openDetail('${reg(it)}')">${posterHtml(it)}<h3>${esc(it.title)}</h3><p>${sourceTagHtml(it)}${esc(sub||it.category||"")}</p></div>`;
 }
-function rowSection(title,items,moreCat){
+function scrollToSec(id){const el=document.getElementById(id);if(el)el.scrollIntoView({behavior:"smooth",block:"start"})}
+function skeletonHtml(){
+  return`<div class="hero skel" style="aspect-ratio:16/10.5"></div>
+  <section class="section"><div class="sec-head"><h2>正在为你加载</h2></div>
+  <div class="skel-row">${"<div class=skel></div>".repeat(6)}</div></section>`;
+}
+function rowSection(title,items,moreCat,id){
   if(!items.length)return"";
-  return`<section class="section"><div class="sec-head"><h2>${title}</h2>${moreCat?`<button class="more" onclick="openDiscover('${moreCat}')">查看全部 ›</button>`:""}</div>
+  return`<section class="section" ${id?`id="${id}"`:""}><div class="sec-head"><h2>${title}</h2>${moreCat?`<button class="more" onclick="openDiscover('${moreCat}')">查看全部 ›</button>`:""}</div>
   <div class="row-scroll">${items.slice(0,20).map(cardHtml).join("")}</div></section>`;
 }
 function emptyStateHtml(){
@@ -1263,9 +1362,12 @@ function renderHome(){
   const el=$("#view-home");
   const all=visibleItems(dedupe(allHomeItems()));
   scheduleHealthCheck(all,60);
-  const filtered=homeCat==="全部"?all:all.filter(i=>i.category===homeCat);
-  let html=`<div class="chips">${CATS.map(c=>`<button class="chip ${c===homeCat?"on":""}" onclick="homeCat='${c}';renderHome()">${c}</button>`).join("")}</div>`+loadBannerHtml();
-  if(!all.length){el.innerHTML=html+emptyStateHtml();return;}
+  const isDoc=i=>/纪录/.test(((i.genres||[]).join(" ")+(i.category||"")+(i.title||"")));
+  const filtered=homeCat==="全部"?all:homeCat==="纪录片"?all.filter(isDoc):all.filter(i=>i.category===homeCat);
+  const CHANS=[["全部","推荐"],["电影","电影"],["电视剧","电视剧"],["动漫","动漫"],["综艺","综艺"],["纪录片","纪录片"]];
+  let html=`<div class="ptr-hint" id="ptrHint">下拉刷新订阅内容</div>
+  <nav class="chan-nav">${CHANS.map(([c,n])=>`<button class="${c===homeCat?"on":""}" onclick="homeCat='${c}';heroIdx=0;renderHome()">${n}</button>`).join("")}</nav>`+loadBannerHtml();
+  if(!all.length){el.innerHTML=html+(loadState.loading?skeletonHtml():emptyStateHtml());return;}
   const heroPool=(filtered.length?filtered:all).filter(i=>i.backdrop||i.poster)
     .sort((a,b)=>((b.popularity||0)-(a.popularity||0))||((parseFloat(b.rating)||0)-(parseFloat(a.rating)||0))||String(b.updated||"").localeCompare(String(a.updated||"")));
   const heroItems=heroPool.slice(0,6);
@@ -1287,22 +1389,34 @@ function renderHome(){
     <button class="hero-arrow prev" onclick="heroMove(-1)">‹</button><button class="hero-arrow next" onclick="heroMove(1)">›</button>
     <div class="hero-dots">${heroItems.map((_,i)=>`<button class="${i===heroIdx?"on":""}" onclick="heroGo(${i})"></button>`).join("")}</div>
   </div>`;
+  html+=`<div class="quick-row">
+    <button onclick="scrollToSec('secRank')"><span class="qic">${ICONS.film}</span>排行榜</button>
+    <button onclick="scrollToSec('secNew')"><span class="qic">${ICONS.refresh}</span>最新</button>
+    <button onclick="go('discover')"><span class="qic">${ICONS.compass}</span>分类</button>
+    <button onclick="go('mine')"><span class="qic">${ICONS.heart}</span>收藏</button>
+    <button onclick="go('history')"><span class="qic">${ICONS.clock}</span>历史</button>
+  </div>`;
   // 继续观看
   const cont=history.slice(0,12);
   if(cont.length){
     html+=`<section class="section"><div class="sec-head"><h2>继续观看</h2><button class="more" onclick="go('history')">观看历史 ›</button></div>
-    <div class="row-scroll">${cont.map(h=>{const it=h.item;const pct=h.duration?Math.min(100,Math.round(h.time/h.duration*100)):0;
-      return`<div class="card" onclick="resumeHistory('${h.id}')">${posterHtml(it)}<div class="progress"><i style="width:${pct}%"></i></div><h3>${esc(it.title)}</h3><p>${esc(h.epName||"")} · 已看 ${pct}%</p></div>`}).join("")}</div></section>`;
+    <div class="cont-row">${cont.map(h=>{const it=h.item;const pct=h.duration?Math.min(100,Math.round(h.time/h.duration*100)):0;
+      const img=it.backdrop||it.poster;
+      return`<div class="cont-card" onclick="resumeHistory('${h.id}')">
+        <div class="wide">${img?`<img loading="lazy" src="${esc(img)}" alt="" onerror="this.outerHTML='<div class=ph>${esc(it.title)}</div>'">`:`<div class="ph">${esc(it.title)}</div>`}
+        <span class="play-ic">${ICONS.play}</span><div class="progress"><i style="width:${pct}%"></i></div></div>
+        <h3>${esc(it.title)}</h3><p>${esc(h.epName||"")} · 已看 ${pct}%${h.duration?" · 剩 "+fmtTime(Math.max(0,h.duration-h.time)):""}</p></div>`}).join("")}</div></section>`;
   }
   const byPop=[...filtered].sort((a,b)=>(b.popularity||0)-(a.popularity||0)||(parseFloat(b.rating)||0)-(parseFloat(a.rating)||0));
   const byNew=[...filtered].sort((a,b)=>String(b.updated||b.year).localeCompare(String(a.updated||a.year)));
-  html+=rowSection("热门推荐",byPop);
-  html+=rowSection("最新上映",byNew);
+  html+=rowSection("热门推荐",byPop,null,"secHot");
+  html+=rowSection("最新上映",byNew,null,"secNew");
   // 排行榜
   const rank=byPop.slice(0,10);
-  if(rank.length)html+=`<section class="section"><div class="sec-head"><h2>热门排行榜</h2></div>
-    <div class="rank-row">${rank.map((it,i)=>`<div class="rank-card" onclick="openDetail('${reg(it)}')"><div class="rank-num">${i+1}</div>${posterHtml(it)}</div>`).join("")}</div></section>`;
+  if(rank.length)html+=`<section class="section" id="secRank"><div class="sec-head"><h2>热门排行榜</h2></div>
+    <div class="rank-row">${rank.map((it,i)=>`<div class="rank-card" onclick="openDetail('${reg(it)}')"><div class="rank-num">${i+1}</div><span class="rank-badge ${i<3?"r"+(i+1):""}">${i+1}</span><div>${posterHtml(it)}<h3 style="font-size:14px;margin:8px 2px 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:118px">${esc(it.title)}</h3></div></div>`).join("")}</div></section>`;
   for(const cat of ["电影","电视剧","动漫","综艺"]){
+    if(homeCat==="纪录片")break;
     if(homeCat!=="全部"&&homeCat!==cat)continue;
     html+=rowSection(cat,all.filter(i=>i.category===cat).sort((a,b)=>String(b.updated||b.year).localeCompare(String(a.updated||a.year))||(b.popularity||0)-(a.popularity||0)),cat);
   }
@@ -1319,6 +1433,31 @@ function heroGo(i){heroIdx=i;renderHome()}
 function heroMove(d,auto){const n=$$(".hero-slide").length;if(!n)return;heroIdx=(heroIdx+d+n)%n;
   $$(".hero-slide").forEach((s,i)=>s.classList.toggle("on",i===heroIdx));
   $$(".hero-dots button").forEach((s,i)=>s.classList.toggle("on",i===heroIdx));}
+/* 搜索框热门词占位轮换 */
+(function(){
+  const words=["搜电影、电视剧、动漫、综艺…","大家都在搜：热门电影","大家都在搜：国产剧","大家都在搜：韩国悬疑剧","大家都在搜：2025 电视剧","搜演员、导演也可以"];
+  let i=0;setInterval(()=>{const el=$("#searchHint");if(el){i=(i+1)%words.length;el.textContent=words[i]}},3600);
+})();
+/* 首页下拉刷新源内容 */
+(function(){
+  let st=null;
+  document.addEventListener("touchstart",e=>{
+    if(currentView!=="home"||window.scrollY>4||e.touches.length!==1){st=null;return}
+    if(e.target.closest(".row-scroll,.cont-row,.rank-row,.chan-nav,.hero,button,input")){st=null;return}
+    st={y:e.touches[0].clientY,dy:0};
+  },{passive:true});
+  document.addEventListener("touchmove",e=>{
+    if(!st)return;st.dy=e.touches[0].clientY-st.y;
+    const hint=$("#ptrHint");
+    if(hint&&st.dy>10){hint.style.height=Math.min(44,st.dy*0.5)+"px";
+      hint.textContent=st.dy>76?"松开刷新订阅内容":"下拉刷新订阅内容";}
+  },{passive:true});
+  document.addEventListener("touchend",()=>{
+    if(!st)return;const dy=st.dy;st=null;
+    const hint=$("#ptrHint");if(hint)hint.style.height="0";
+    if(dy>76&&currentView==="home"&&typeof loadSources==="function"){toast("正在刷新订阅内容…");loadSources({force:true})}
+  },{passive:true});
+})();
 </script>
 <script>
 /* ============ AI 智能搜索（本地理解） ============ */
@@ -1607,6 +1746,8 @@ function teardownMedia(){
   if(!P)return;
   clearTimeout(P.hideTimer);clearTimeout(P.loadTimer);clearTimeout(P.stallTimer);
   if(P.hls){try{P.hls.destroy()}catch{}P.hls=null}
+  if(P.audioSrc){try{P.audioSrc.disconnect()}catch{}P.audioSrc=null}
+  if(P.gainNode){try{P.gainNode.disconnect()}catch{}P.gainNode=null}
   const v=$("#pVideo");
   if(v){try{v.pause()}catch{}try{v.removeAttribute("src");v.load()}catch{}}
 }
@@ -1760,10 +1901,16 @@ function openPlayer(it,epIndex,ep,startAt){
   const eps=it.episodes||[];
   const variants=playerVariantsOf(it);
   const urls=[ep.url,...(ep.alts||[])].filter((u,i,a)=>u&&a.indexOf(u)===i);
-  P={item:it,epIndex,ep:{...ep},urls,altIdx:0,hls:null,locked:false,hideTimer:null,loadTimer:null,stallTimer:null,brightness:1,failed:false,closing:false,hlsRecovered:0,returnToDetail,detailScroll,startAt:startAt||0,playedOnce:false,variants,...prevUi};
+  P={item:it,epIndex,ep:{...ep},urls,altIdx:0,hls:null,locked:false,mini:false,gainNode:null,gainState:gainFallbackGlobal?'fallback':'off',audioSrc:null,hideTimer:null,loadTimer:null,stallTimer:null,brightness:1,failed:false,closing:false,hlsRecovered:0,returnToDetail,detailScroll,startAt:startAt||0,playedOnce:false,variants,...prevUi};
   box.innerHTML=`
   <div class="p-stage" id="pStage">
   <video id="pVideo" playsinline webkit-playsinline></video>
+  <div class="p-center-flash" id="pFlash"></div>
+  <div class="mini-bar"><span class="mini-title">${esc(it.title)} · ${esc(ep.name||"")}</span>
+    <button id="miniPlayBtn" aria-label="播放/暂停" onclick="event.stopPropagation();togglePlay()">${ICONS.pause}</button>
+    <button aria-label="回到播放页" onclick="event.stopPropagation();restorePlayer()">${ICONS.expand}</button>
+    <button aria-label="关闭小窗" onclick="event.stopPropagation();closePlayer()">${ICONS.x}</button></div>
+  <div class="mini-progress" id="miniProgress"></div>
   <div class="p-loading" id="pLoading"><div class="p-spin"></div><div>正在加载播放源…</div></div>
   <div class="p-bubble" id="pBubble"></div>
   <div class="p-ui" id="pUi">
@@ -1779,6 +1926,7 @@ function openPlayer(it,epIndex,ep,startAt){
         <button onclick="cycleRate()" id="pRate">${settings.rate}x</button>
         <button onclick="toggleFit()" id="pFit">${settings.fit==="cover"?"填充":"适应"}</button>
         <button onclick="toggleLock()" id="pLock">${ICONS.lock}</button>
+        <button onclick="togglePip()" title="小窗播放">${ICONS.pip}</button>
         <button id="pFsBtn" onclick="toggleFullscreen()" title="全屏">${ICONS.expand}</button>
       </div>
     </div>
@@ -1796,17 +1944,20 @@ function openPlayer(it,epIndex,ep,startAt){
   document.body.style.overflow="hidden";
   const v=$("#pVideo");
   v.playbackRate=settings.rate;
+  try{v.volume=volLevel}catch{}
+  if(P.gainState==="fallback")P.gainState="fallback";
   v.addEventListener("loadedmetadata",()=>{if(P&&P.startAt>5&&isFinite(v.duration)&&P.startAt<v.duration-10)v.currentTime=P.startAt;const d=$("#pDur");if(d)d.textContent=fmtTime(v.duration)});
   v.addEventListener("timeupdate",()=>{
     if(!v.duration)return;
     const r=$("#pRange"),c=$("#pCur");if(r)r.value=Math.round(v.currentTime/v.duration*1000);
     if(c)c.textContent=fmtTime(v.currentTime);
+    const mp=$("#miniProgress");if(mp)mp.style.width=(v.currentTime/v.duration*100)+"%";
     if(v.currentTime>0){P&&(P.playedOnce=true);clearTimeout(P?.loadTimer);clearTimeout(P?.stallTimer);
       if(v.readyState>=3)setLoading(false)}   // 已出画就收起加载转圈
     saveProgressThrottled();
   });
-  v.addEventListener("play",()=>{const b=$("#pPlayBtn");if(b)b.innerHTML=ICONS.pause;showUi()});
-  v.addEventListener("pause",()=>{const b=$("#pPlayBtn");if(b)b.innerHTML=ICONS.play;if(P&&!P.failed&&!P.closing)showUi(true)});
+  v.addEventListener("play",()=>{const b=$("#pPlayBtn");if(b)b.innerHTML=ICONS.pause;const mb=$("#miniPlayBtn");if(mb)mb.innerHTML=ICONS.pause;showUi()});
+  v.addEventListener("pause",()=>{const b=$("#pPlayBtn");if(b)b.innerHTML=ICONS.play;const mb=$("#miniPlayBtn");if(mb)mb.innerHTML=ICONS.play;if(P&&!P.failed&&!P.closing)showUi(true)});
   v.addEventListener("playing",()=>{if(!P)return;P.playedOnce=true;P.failed=false;hidePlayerError();setLoading(false);clearTimeout(P.loadTimer);clearTimeout(P.stallTimer)});
   v.addEventListener("canplay",()=>{setLoading(false);clearTimeout(P?.loadTimer)});
   v.addEventListener("loadeddata",()=>{if(v.readyState>=3)setLoading(false)});
@@ -1818,7 +1969,7 @@ function openPlayer(it,epIndex,ep,startAt){
     }else setLoading(true);
     armStallTimer();
   });
-  v.addEventListener("ended",()=>{if((it.episodes||[]).length>epIndex+1)nextEp()});
+  v.addEventListener("ended",()=>{if((it.episodes||[]).length>epIndex+1){const wasMini=P&&P.mini;nextEp();if(wasMini)setTimeout(()=>{if(P)minimizePlayer()},60)}});
   v.addEventListener("error",()=>{if(!P||P.closing)return;if(!v.currentSrc&&!P.hls)return;failCurrentLine("播放源失效或地址无法打开，换一集或换个源试试。")});
   $("#pRange").addEventListener("input",e=>{if(v.duration)v.currentTime=e.target.value/1000*v.duration});
   bindGestures($("#pStage"));
@@ -1834,6 +1985,21 @@ function armStallTimer(){
   },15000);
 }
 function loadSource(url){
+  if(!P)return;const v=$("#pVideo");if(!v)return;
+  // 已接入 WebAudio 增益时，跨域且无 CORS 的新源会变成静音：先探测，不行就重建播放器回退机身音量键
+  const hlsJs=/\.m3u8(\?|$)/i.test(url)&&!v.canPlayType("application/vnd.apple.mpegurl")&&window.Hls&&Hls.isSupported();
+  if(P.gainNode&&!hlsJs&&isCrossOrigin(url)&&!corsOkOrigins.has(originOf(url))){
+    probeCors(url).then(ok=>{
+      if(!P||P.closing)return;
+      if(ok){corsOkOrigins.add(originOf(url));const vv=$("#pVideo");if(vv)vv.crossOrigin="anonymous";loadSourceReal(url)}
+      else rebuildWithoutGain("这个源不支持网页音量调节，iPhone 请用机身音量键");
+    });
+    return;
+  }
+  if(P.gainNode&&isCrossOrigin(url)&&corsOkOrigins.has(originOf(url)))v.crossOrigin="anonymous";
+  loadSourceReal(url);
+}
+function loadSourceReal(url){
   if(!P)return;const v=$("#pVideo");if(!v)return;
   P.failed=false;P.hlsRecovered=0;hidePlayerError();setLoading(true);
   if(P.hls){try{P.hls.destroy()}catch{}P.hls=null}
@@ -1928,7 +2094,7 @@ function saveProgress(){
 function closePlayer(){
   const item=P?P.item:null,returnToDetail=P?P.returnToDetail:false,detailScroll=P?P.detailScroll||0:0;
   if(P){P.closing=true;try{saveProgress()}catch{}teardownMedia();P=null}
-  const box=$("#player");box.className="player";box.innerHTML="";exitWebFs();
+  const box=$("#player");box.className="player";box.innerHTML="";box.style.left=box.style.top=box.style.right=box.style.bottom="";exitWebFs();
   document.body.style.overflow="";
   try{if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}catch{}
   try{if(document.webkitFullscreenElement&&document.webkitExitFullscreen)document.webkitExitFullscreen()}catch{}
@@ -1968,7 +2134,7 @@ function exitAnyFs(){
   if(document.webkitFullscreenElement&&document.webkitExitFullscreen){document.webkitExitFullscreen();return true}
   return false;
 }
-function playerBack(){if(exitAnyFs()){showUi();return}closePlayer()}
+function playerBack(){if(exitAnyFs()){showUi();return}minimizePlayer()}
 function toggleFullscreen(){if(P&&P.failed){toast("播放源失效，先换源或返回");return}
   const stage=$("#pStage")||$("#player");   // 全屏只进播放区，下方选集/换源不进全屏
   if(exitAnyFs()){showUi();return}
@@ -1988,6 +2154,158 @@ function bubble(main,sub){const b=$("#pBubble");if(!b)return;b.innerHTML=esc(mai
   b.style.display="block";clearTimeout(b._t);b._t=setTimeout(()=>b.style.display="none",900)}
 function showUi(keep){const ui=$("#pUi");if(!ui)return;ui.classList.remove("hide");
   clearTimeout(P?.hideTimer);if(!keep&&P)P.hideTimer=setTimeout(()=>{const v=$("#pVideo");if(P&&!P.failed&&v&&!v.paused&&v.readyState>=3)ui.classList.add("hide")},3200)}
+
+/* ============ 小窗播放 / 画中画 / 音量增益 ============
+   iPhone Safari 的 video.volume 由硬件控制、JS 改了没反应（只有动画），
+   改用 WebAudio GainNode 真正控制音量；跨域源无 CORS 时 MediaElementSource
+   输出静音，必须先探测 CORS，探测不过就回退并明确提示用机身音量键。 */
+const IS_IOS=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+let audioCtx=null,gainFallbackGlobal=false;
+const corsOkOrigins=new Set();
+function originOf(u){try{return new URL(u,location.href).origin}catch{return""}}
+function isCrossOrigin(u){const o=originOf(u);return !!o&&o!==location.origin}
+async function probeCors(url){
+  try{
+    const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),6000);
+    const r=await fetch(url,{method:"GET",headers:{Range:"bytes=0-1023"},mode:"cors",signal:ctl.signal});
+    clearTimeout(t);
+    try{r.body&&r.body.cancel()}catch{}
+    return r.ok||r.status===206;
+  }catch{return false}
+}
+function setVolumeLevel(x){
+  volLevel=Math.max(0,Math.min(1,x));
+  settings.volume=volLevel;store.set("cf_settings",settings);
+  const v=$("#pVideo");
+  if(P&&P.gainNode){try{P.gainNode.gain.value=volLevel}catch{}}
+  else if(v){try{v.volume=volLevel;v.muted=volLevel===0}catch{}}
+  if(IS_IOS&&P&&P.gainState==="off")ensureGain();
+}
+async function ensureGain(){
+  if(!P||P.gainNode||P.gainState==="probing"||P.gainState==="fallback")return;
+  const v=$("#pVideo");if(!v)return;
+  const url=P.urls[P.altIdx]||P.ep.url;
+  const hlsJs=!!P.hls;
+  P.gainState="probing";
+  if(!hlsJs&&isCrossOrigin(url)&&!corsOkOrigins.has(originOf(url))){
+    const ok=await probeCors(url);
+    if(!P||P.closing)return;
+    if(!ok){P.gainState="fallback";gainFallbackGlobal=true;
+      bubble("音量 "+Math.round(volLevel*100)+"%","这个源不支持网页调音，iPhone 请用机身音量键");return}
+    corsOkOrigins.add(originOf(url));
+    // 元素须以 CORS 模式加载才不被污染：保留位置重载一次
+    const pos=v.currentTime||0,wasPaused=v.paused;
+    v.crossOrigin="anonymous";P.startAt=pos>1?pos:(P.startAt||0);
+    loadSourceReal(url);
+    if(wasPaused)setTimeout(()=>{const vv=$("#pVideo");if(vv)vv.pause()},300);
+  }
+  try{
+    audioCtx=audioCtx||new (window.AudioContext||window.webkitAudioContext)();
+    if(audioCtx.state==="suspended")await audioCtx.resume();
+    if(!P||P.closing||P.gainNode)return;
+    const vv=$("#pVideo");if(!vv)return;
+    const src=audioCtx.createMediaElementSource(vv);
+    const gain=audioCtx.createGain();gain.gain.value=volLevel;
+    src.connect(gain);gain.connect(audioCtx.destination);
+    P.audioSrc=src;P.gainNode=gain;P.gainState="on";
+    watchSilence();
+  }catch(e){if(P){P.gainState="fallback";gainFallbackGlobal=true}}
+}
+function watchSilence(){
+  // 兜底检测：增益已接入但连续采样全静音且在播放，判定源被 CORS 污染，重建回退
+  if(!P||!P.gainNode||!audioCtx)return;
+  try{
+    const an=audioCtx.createAnalyser();an.fftSize=512;
+    P.gainNode.connect(an);P._analyser=an;
+    const buf=new Uint8Array(an.frequencyBinCount);let zeros=0,samples=0;
+    const iv=setInterval(()=>{
+      if(!P||!P.gainNode){clearInterval(iv);return}
+      const v=$("#pVideo");
+      if(!v||v.paused||v.readyState<3||volLevel===0)return;
+      an.getByteTimeDomainData(buf);
+      const peak=Math.max(...buf.map(x=>Math.abs(x-128)));
+      samples++;if(peak<=1)zeros++;else zeros=0;
+      if(samples>=6){clearInterval(iv);
+        if(zeros>=6)rebuildWithoutGain("这个源不支持网页调音，iPhone 请用机身音量键");}
+    },600);
+  }catch{}
+}
+function rebuildWithoutGain(msg){
+  if(!P)return;
+  gainFallbackGlobal=true;
+  const{it,epIndex,ep}= {it:P.item,epIndex:P.epIndex,ep:P.ep};
+  const v=$("#pVideo");const pos=v?v.currentTime||0:0;
+  const wasMini=P.mini;
+  openPlayer(it,epIndex,ep,pos>1?pos:0);
+  if(P)P.gainState="fallback";
+  if(wasMini)minimizePlayer();
+  toast(msg);
+}
+function centerFlash(iconHtml){
+  const f=$("#pFlash");if(!f)return;
+  f.innerHTML=iconHtml;f.classList.add("on");
+  clearTimeout(f._t);f._t=setTimeout(()=>f.classList.remove("on"),550);
+}
+function minimizePlayer(){
+  if(!P||P.mini)return;
+  if(P.failed){closePlayer();return}
+  if(exitAnyFs()){/* 先退全屏再小窗 */}
+  P.mini=true;
+  const box=$("#player");box.classList.add("mini");
+  document.body.style.overflow="";
+  const mb=$("#miniPlayBtn"),v=$("#pVideo");
+  if(mb&&v)mb.innerHTML=v.paused?ICONS.play:ICONS.pause;
+  if(currentView==="home")renderHome();
+  if(currentView==="history")renderHistory();
+}
+function restorePlayer(){
+  if(!P)return;
+  P.mini=false;
+  const box=$("#player");box.classList.remove("mini");
+  box.style.left=box.style.top=box.style.right=box.style.bottom="";
+  document.body.style.overflow="hidden";
+  showUi();
+}
+async function togglePip(){
+  const v=$("#pVideo");if(!v||!P)return;
+  try{
+    if(document.pictureInPictureElement){await document.exitPictureInPicture();return}
+    if(v.requestPictureInPicture&&document.pictureInPictureEnabled){await v.requestPictureInPicture();return}
+    if(v.webkitSetPresentationMode&&v.webkitSupportsPresentationMode&&v.webkitSupportsPresentationMode("picture-in-picture")){
+      v.webkitSetPresentationMode(v.webkitPresentationMode==="picture-in-picture"?"inline":"picture-in-picture");return}
+  }catch(e){}
+  minimizePlayer();toast("已切到小窗播放，点小窗回到播放页");
+}
+/* 小窗拖动 + 点击回播放页（按钮除外） */
+(function bindMiniDrag(){
+  const box=$("#player");let st=null;
+  box.addEventListener("touchstart",e=>{
+    if(!P||!P.mini||e.touches.length!==1)return;
+    if(e.target.closest("button"))return;
+    const r=box.getBoundingClientRect(),t=e.touches[0];
+    st={x:t.clientX,y:t.clientY,left:r.left,top:r.top,moved:false};
+  },{passive:true});
+  box.addEventListener("touchmove",e=>{
+    if(!st||!P||!P.mini)return;const t=e.touches[0];
+    const dx=t.clientX-st.x,dy=t.clientY-st.y;
+    if(Math.abs(dx)+Math.abs(dy)>8)st.moved=true;
+    if(!st.moved)return;
+    e.preventDefault();
+    const w=box.offsetWidth,h=box.offsetHeight;
+    box.style.right="auto";box.style.bottom="auto";
+    box.style.left=Math.max(4,Math.min(innerWidth-w-4,st.left+dx))+"px";
+    box.style.top=Math.max(4,Math.min(innerHeight-h-4,st.top+dy))+"px";
+  },{passive:false});
+  box.addEventListener("touchend",e=>{
+    if(!st)return;const moved=st.moved;st=null;
+    if(P&&P.mini&&!moved&&!e.target.closest("button"))restorePlayer();
+  },{passive:true});
+  box.addEventListener("click",e=>{
+    if(P&&P.mini&&"ontouchstart"in window===false&&!e.target.closest("button"))restorePlayer();
+  });
+})();
+window.__cfAudio=()=>({gain:P&&P.gainNode?P.gainNode.gain.value:null,state:P?P.gainState:null,vol:volLevel,mini:!!(P&&P.mini)});
+
 function bindGestures(box){
   if(box._gesturesBound)return;box._gesturesBound=true;
   let start=null,longTimer=null,longPress=false,seekDelta=0,lastTap=null,tapTimer=null;
@@ -2001,11 +2319,11 @@ function bindGestures(box){
     return{x:t.clientX,y:t.clientY,w:innerWidth};
   };
   box.addEventListener("touchstart",e=>{
-    if(!P||P.failed||ignore(e))return;
+    if(!P||P.failed||P.mini||ignore(e))return;
     const v=$("#pVideo");if(!v)return;
     const q=pt(e.touches[0]);if(q.x<=24)return;   // 左边缘 24px 留给滑动返回，中间拖动才是快进
     e.preventDefault();   // 阻止长按选中标题/弹出放大镜与复制框，手势由本层接管
-    start={x:q.x,y:q.y,w:q.w,time:Date.now(),vol:v.volume,bright:P.brightness,cur:v.currentTime,mode:null};
+    start={x:q.x,y:q.y,w:q.w,time:Date.now(),vol:volLevel,bright:P.brightness,cur:v.currentTime,mode:null,volHinted:false};
     longPress=false;
     longTimer=setTimeout(()=>{const vv=$("#pVideo");if(start&&start.mode===null&&P&&!P.locked&&vv){longPress=true;try{const sel=window.getSelection&&window.getSelection();if(sel)sel.removeAllRanges()}catch{}vv.playbackRate=2;bubble("2 倍速播放中")}},480);
   },{passive:false});
@@ -2019,7 +2337,9 @@ function bindGestures(box){
       const target=Math.max(0,Math.min(v.duration||0,start.cur+seekDelta));
       bubble((seekDelta>=0?"快进 ":"快退 ")+Math.abs(seekDelta)+" 秒",fmtTime(target)+" / "+fmtTime(v.duration));
     }else if(start.mode==="vol"){
-      v.volume=Math.max(0,Math.min(1,start.vol-dy/220));bubble("音量 "+Math.round(v.volume*100)+"%");
+      setVolumeLevel(Math.max(0,Math.min(1,start.vol-dy/220)));
+      if(P.gainState==="fallback"){if(!start.volHinted){start.volHinted=true;bubble("音量 "+Math.round(volLevel*100)+"%","iPhone 请用机身音量键")}}
+      else bubble("音量 "+Math.round(volLevel*100)+"%");
     }else if(start.mode==="bright"){
       P.brightness=Math.max(.25,Math.min(1.15,start.bright-dy/260));
       v.style.filter=`brightness(${P.brightness})`;bubble("亮度 "+Math.round(P.brightness/1.15*100)+"%");
@@ -2033,11 +2353,14 @@ function bindGestures(box){
       if(P.locked){bubble("已锁屏，点锁图标解锁");$("#pUi").classList.remove("hide");setTimeout(()=>P?.locked&&!P.failed&&$("#pUi").classList.add("hide"),1600)}
       else{
         const now=Date.now(),sx=start.x,sw=start.w;
-        if(lastTap&&now-lastTap<340&&v){   // 双击左右半屏 ±10 秒
+        if(lastTap&&now-lastTap<340&&v){   // 双击：左/右 ±10 秒，中央暂停/继续
           clearTimeout(tapTimer);lastTap=null;
-          const d=sx<sw/2?-10:10;
-          v.currentTime=Math.max(0,Math.min(v.duration||0,v.currentTime+d));
-          bubble(d>0?"快进 10 秒":"快退 10 秒",fmtTime(v.currentTime)+" / "+fmtTime(v.duration));saveProgress();
+          if(sx>=sw*0.35&&sx<=sw*0.65){togglePlay();centerFlash(v.paused?ICONS.pause:ICONS.play)}
+          else{
+            const d=sx<sw/2?-10:10;
+            v.currentTime=Math.max(0,Math.min(v.duration||0,v.currentTime+d));
+            bubble(d>0?"快进 10 秒":"快退 10 秒",fmtTime(v.currentTime)+" / "+fmtTime(v.duration));saveProgress();
+          }
         }else{
           lastTap=now;clearTimeout(tapTimer);
           tapTimer=setTimeout(()=>{lastTap=null;if(!P||P.failed)return;const ui=$("#pUi");if(ui)ui.classList.contains("hide")?showUi():ui.classList.add("hide")},300);
@@ -2046,8 +2369,15 @@ function bindGestures(box){
     }
     start=null;seekDelta=0;
   },{passive:true});
+  box.addEventListener("dblclick",e=>{
+    if(!P||P.failed||P.mini||ignore(e))return;const v=$("#pVideo");if(!v)return;
+    const r=box.getBoundingClientRect(),x=e.clientX-r.left;
+    if(x>=r.width*0.35&&x<=r.width*0.65){togglePlay();centerFlash(v.paused?ICONS.pause:ICONS.play)}
+    else{const d=x<r.width/2?-10:10;v.currentTime=Math.max(0,Math.min(v.duration||0,v.currentTime+d));
+      bubble(d>0?"快进 10 秒":"快退 10 秒",fmtTime(v.currentTime)+" / "+fmtTime(v.duration));saveProgress()}
+  });
   box.addEventListener("click",e=>{
-    if(!P||P.failed||ignore(e)||"ontouchstart" in window)return;
+    if(!P||P.failed||P.mini||ignore(e)||"ontouchstart" in window)return;
     const ui=$("#pUi");ui.classList.contains("hide")?showUi():ui.classList.add("hide");
   });
 }
@@ -2106,7 +2436,7 @@ function bindSwipeBack(el,onBack,isContent){
 bindSwipeBack($("#player"),()=>{
   // 全屏（含网页全屏）时边缘滑动先退出全屏；非全屏直接返回（回详情或来源列表页）
   if(exitAnyFs()){showUi();return}
-  closePlayer();
+  minimizePlayer();
 },t=>!!(t.closest&&t.closest(".p-below")));
 bindSwipeBack($("#detailOverlay"),()=>closeDetail(),()=>true);
 /* 交互区长按防呼出：选集/换源/按钮/海报长按不弹复制菜单；输入框与简介保留选择复制 */
