@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b0e14">
-<meta name="cinefinder-build" content="2026-12-30-player-ui-8">
+<meta name="cinefinder-build" content="2026-12-30-search-fix-9">
 <title>CineFinder · 影视</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23e50914'/%3E%3Cpath d='M38 30l34 20-34 20z' fill='white'/%3E%3C/svg%3E">
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js" defer></script>
@@ -65,6 +65,13 @@ img{display:block;max-width:100%}
 .search-box .field{flex:1;min-width:0;display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:0 16px}
 .search-box input{flex:1;background:none;border:0;outline:0;color:#fff;font-size:16px;padding:15px 0;min-width:0}
 .search-box .go{background:linear-gradient(90deg,var(--red),var(--orange));border-radius:14px;padding:0 26px;font-weight:800}
+.search-box .cancel{background:none;border:0;color:var(--muted);font-size:15px;font-weight:700;padding:0 4px;flex:none;cursor:pointer}
+.search-box input::-webkit-search-cancel-button{display:none}
+.search-clear{flex:none;width:26px;height:26px;border-radius:50%;background:rgba(255,255,255,.14);color:#dbe3f2;font-size:13px;display:flex;align-items:center;justify-content:center;cursor:pointer;border:0}
+.search-box .field:focus-within{border-color:var(--red)}
+.hist-chip{display:inline-flex;align-items:center;background:var(--card);border:1px solid var(--line);border-radius:999px;overflow:hidden}
+.hist-chip button{background:none;border:0;color:#dbe3f2;padding:8px 6px 8px 15px;cursor:pointer}
+.hist-chip .hist-del{color:var(--muted);padding:8px 12px 8px 4px;font-size:12px}
 .ai-chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;align-items:center}.ai-chips .lbl{color:var(--gold);font-size:13px;font-weight:700}
 .ai-chip{background:rgba(255,179,64,.14);border:1px solid rgba(255,179,64,.4);color:#ffd9a8;border-radius:999px;padding:5px 12px;font-size:13px}
 .kw{display:flex;gap:9px;flex-wrap:wrap}.kw button{background:var(--card);border:1px solid var(--line);padding:8px 15px;border-radius:999px;color:#dbe3f2}
@@ -260,7 +267,7 @@ img{display:block;max-width:100%}
 <header class="topbar"><div class="topbar-in">
   <div class="logo">Cine<b>Finder</b></div>
   <nav class="desk-nav" id="deskNav"></nav>
-  <button class="search-pill" onclick="go('search');setTimeout(()=>document.getElementById('searchInput').focus(),60)">
+  <button class="search-pill" onclick="openSearch()">
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
     <span>搜电影、电视剧、动漫、综艺、演员…</span>
   </button>
@@ -320,8 +327,8 @@ const ICONS={
  list:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>',
  share:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="12" r="2.6"/><circle cx="17.5" cy="5.5" r="2.6"/><circle cx="17.5" cy="18.5" r="2.6"/><path d="m8.4 10.8 6.7-4M8.4 13.2l6.7 4"/></svg>'};
 const NAV=[["home","首页",ICONS.home],["search","搜索",ICONS.search],["discover","发现",ICONS.compass],["history","历史",ICONS.clock],["mine","我的",ICONS.user]];
-$("#bottomNav").innerHTML=NAV.map(([v,n,i])=>`<button data-nav="${v}" onclick="go('${v}')">${i}<span>${n}</span></button>`).join("");
-$("#deskNav").innerHTML=NAV.map(([v,n])=>`<button data-nav="${v}" onclick="go('${v}')">${n}</button>`).join("");
+$("#bottomNav").innerHTML=NAV.map(([v,n,i])=>`<button data-nav="${v}" onclick="${v==="search"?"openSearch()":`go('${v}')`}">${i}<span>${n}</span></button>`).join("");
+$("#deskNav").innerHTML=NAV.map(([v,n])=>`<button data-nav="${v}" onclick="${v==="search"?"openSearch()":`go('${v}')`}">${n}</button>`).join("");
 function go(v){currentView=v;$$(".view").forEach(el=>el.classList.toggle("on",el.id==="view-"+v));
  $$("[data-nav]").forEach(b=>b.classList.toggle("on",b.dataset.nav===v));window.scrollTo({top:0});
  ({home:renderHome,search:renderSearch,discover:renderDiscover,history:renderHistory,mine:renderMine})[v]();}
@@ -1315,12 +1322,35 @@ function matchAI(it,cond){
 /* ============ 搜索页 ============ */
 let searchState={q:"",cond:null,results:null,loading:false,progress:null};
 const HOT_KW=["2024 科幻电影","韩国悬疑剧","热门电影","国产剧","动漫","综艺","高分剧情电影","2025 电视剧"];
+function openSearch(){
+  // 必须在点击手势内同步 focus，iOS 才弹键盘；已在搜索页时直接聚焦现有输入框，不重复渲染丢焦点
+  if(currentView!=="search")go("search");
+  const inp=$("#searchInput");
+  if(inp){inp.focus({preventScroll:true});try{inp.setSelectionRange(inp.value.length,inp.value.length)}catch{}}
+}
+function clearSearch(){
+  searchState={q:"",cond:null,results:null,loading:false,progress:null};
+  renderSearch();openSearch();
+}
+function cancelSearch(){
+  searchState={q:"",cond:null,results:null,loading:false,progress:null};
+  const inp=$("#searchInput");if(inp)inp.blur();
+  go("home");
+}
+function delSearchHist(i){
+  searchHist=searchHist.filter((_,j)=>j!==i);store.set("cf_search_hist",searchHist);renderSearch();
+}
 function renderSearch(){
   const el=$("#view-search");const s=searchState;
+  const prevInp=$("#searchInput");
+  const wasFocused=!!(prevInp&&document.activeElement===prevInp);
+  const selPos=wasFocused?prevInp.selectionStart:null;
   let html=`<h1 class="page-title">搜索</h1><p class="page-sub">一个搜索框，同时搜你添加的全部订阅源，结果统一展示，点开直接在 App 里播放。试试「2024 科幻电影」「韩国悬疑剧」这种说法，AI 会自动拆条件。</p>
-  <div class="search-box"><div class="field">${ICONS.search.replace("<svg",'<svg width="20" height="20"')}
-    <input id="searchInput" placeholder="输入片名、演员、导演，或一句话描述…" value="${esc(s.q)}" enterkeyhint="search"></div>
-    <button class="go" onclick="doSearch()">搜索</button></div>`;
+  <div class="search-box"><div class="field" onclick="document.getElementById('searchInput').focus()">${ICONS.search.replace("<svg",'<svg width="20" height="20"')}
+    <input id="searchInput" type="search" autocomplete="off" placeholder="输入片名、演员、导演，或一句话描述…" value="${esc(s.q)}" enterkeyhint="search">
+    <button class="search-clear" id="searchClear" aria-label="清空" style="display:${s.q?"flex":"none"}" onclick="event.stopPropagation();clearSearch()">✕</button></div>
+    <button class="go" onclick="doSearch()">搜索</button>
+    <button class="cancel" onclick="cancelSearch()">取消</button></div>`;
   if(s.cond&&s.cond.chips.length)html+=`<div class="ai-chips"><span class="lbl">AI 已理解</span>${s.cond.chips.map((c,i)=>`<button class="ai-chip" title="点掉这个条件" onclick="dropCond(${i})">${esc(c)} ✕</button>`).join("")}</div>`;
   if(s.loading&&!(s.results&&s.results.length))html+=`<div class="grid" style="margin-top:26px">${"<div class=skel></div>".repeat(10)}</div><p style="color:var(--muted);text-align:center">正在搜索你的订阅源…${s.progress?`已查 ${s.progress.done}/${s.progress.total} 个源`:""}</p>`;
   else if(s.results){
@@ -1334,11 +1364,19 @@ function renderSearch(){
   }else{
     html+=`<section class="section"><div class="sec-head"><h2>热门搜索</h2></div><div class="kw">${HOT_KW.map(k=>`<button onclick="quickSearch('${k}')">${k}</button>`).join("")}</div></section>`;
     if(searchHist.length)html+=`<section class="section"><div class="sec-head"><h2>搜索历史</h2><button class="more" onclick="searchHist=[];store.set('cf_search_hist',[]);renderSearch()">清空</button></div>
-      <div class="kw">${searchHist.map(k=>`<button onclick="quickSearch('${esc(k)}')">${esc(k)}</button>`).join("")}</div></section>`;
+      <div class="kw">${searchHist.map((k,i)=>`<span class="hist-chip"><button onclick="quickSearch('${esc(k)}')">${esc(k)}</button><button class="hist-del" aria-label="删除这条历史" onclick="delSearchHist(${i})">✕</button></span>`).join("")}</div></section>`;
   }
   el.innerHTML=html;
   const inp=$("#searchInput");
   inp.addEventListener("keydown",e=>{if(e.key==="Enter")doSearch()});
+  inp.addEventListener("input",()=>{
+    searchState.q=inp.value;   // 同步输入内容，后续重渲染不丢字、不丢光标
+    const c=$("#searchClear");if(c)c.style.display=inp.value?"flex":"none";
+  });
+  if(wasFocused){   // 搜索进度多次重渲染时保持焦点与光标，键盘不收起
+    inp.focus({preventScroll:true});
+    try{inp.setSelectionRange(selPos,selPos)}catch{}
+  }
 }
 function quickSearch(k){searchState.q=k;renderSearch();doSearch()}
 function dropCond(i){
