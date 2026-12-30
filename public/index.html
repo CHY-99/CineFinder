@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b0e14">
-<meta name="cinefinder-build" content="2026-12-30-search-fix-9">
+<meta name="cinefinder-build" content="2026-12-30-web-fullscreen-10">
 <title>CineFinder · 影视</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23e50914'/%3E%3Cpath d='M38 30l34 20-34 20z' fill='white'/%3E%3C/svg%3E">
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js" defer></script>
@@ -179,6 +179,17 @@ img{display:block;max-width:100%}
 .p-stage{position:sticky;top:0;z-index:20;background:#000;height:min(56.25vw,62dvh);min-height:200px}
 .p-stage:fullscreen{height:100%;width:100%}
 .p-stage:-webkit-full-screen{height:100%;width:100%}
+/* 网页全屏（iPhone 无容器全屏时）：CSS 铺满视口保留自制控件/手势，绝不进 iOS 系统播放器 */
+.player.web-fs-on{overflow:hidden}
+.p-stage.web-fs{position:fixed;z-index:250;background:#000;overflow:hidden;min-height:0}
+@media(orientation:landscape){.p-stage.web-fs{inset:0;width:100dvw;height:100dvh}}
+@media(orientation:portrait){
+  /* 竖屏旋转 90° 横屏铺满，无黑边（填充模式下 object-fit:cover） */
+  .p-stage.web-fs{left:50%;top:50%;width:100dvh;height:100dvw;transform:translate(-50%,-50%) rotate(90deg)}
+  .p-stage.web-fs .p-top{padding-top:14px}
+  .p-stage.web-fs .p-bottom{padding-bottom:14px}
+  .p-stage.web-fs .p-back{top:14px}
+}
 .player video{width:100%;height:100%;object-fit:cover;background:#000;display:block}
 .player.fit video{object-fit:contain}
 .p-below{max-width:1100px;margin:auto;padding:18px 18px calc(40px + env(safe-area-inset-bottom))}
@@ -298,7 +309,7 @@ let subs=store.get("cf_subs",[]);            // {id,name,url,kind,enabled,items,
 let history=store.get("cf_history",[]);      // {item,epName,url,time,duration,at}
 let searchHist=store.get("cf_search_hist",[]);
 let favs=store.get("cf_favs",[]);
-let settings=Object.assign({fit:"cover",rate:1},store.get("cf_settings",{}));
+let settings=Object.assign({fit:"cover",rate:1,nativeFs:false},store.get("cf_settings",{}));
 let tmdbOk=false, tmdbHome=null;
 let siteCache=store.get("cf_site_cache",{});   // api -> {at,items,count,error}
 const siteStatus=new Map();                    // api -> {state,count,error,at}
@@ -324,6 +335,7 @@ const ICONS={
  next:'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 5v14l9-7z"/><rect x="16.5" y="5" width="2.6" height="14" rx="1"/></svg>',
  lock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
  expand:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>',
+ compress:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3v5H3M16 3v5h5M8 21v-5H3M16 21v-5h5"/></svg>',
  list:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>',
  share:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="6" cy="12" r="2.6"/><circle cx="17.5" cy="5.5" r="2.6"/><circle cx="17.5" cy="18.5" r="2.6"/><path d="m8.4 10.8 6.7-4M8.4 13.2l6.7 4"/></svg>'};
 const NAV=[["home","首页",ICONS.home],["search","搜索",ICONS.search],["discover","发现",ICONS.compass],["history","历史",ICONS.clock],["mine","我的",ICONS.user]];
@@ -1723,6 +1735,7 @@ function openPlayer(it,epIndex,ep,startAt){
   const returnToDetail=P?P.returnToDetail:$("#detailOverlay").classList.contains("on");
   const prevUi=(P&&mergeKeyOf(P.item)===mergeKeyOf(it))?{epSort:P.epSort,epGroup:(typeof P.epGroup==="number"&&Math.floor(epIndex/30)===P.epGroup)?P.epGroup:undefined}:{};
   const detailScroll=returnToDetail?$("#detailOverlay").scrollTop:0;
+  const wasWebFs=!!document.querySelector("#pStage.web-fs");
   if(P){P.closing=true;teardownMedia()}
   closeDetail();
   const box=$("#player");box.className="player on"+(settings.fit==="contain"?" fit":"");
@@ -1748,7 +1761,7 @@ function openPlayer(it,epIndex,ep,startAt){
         <button onclick="cycleRate()" id="pRate">${settings.rate}x</button>
         <button onclick="toggleFit()" id="pFit">${settings.fit==="cover"?"填充":"适应"}</button>
         <button onclick="toggleLock()" id="pLock">${ICONS.lock}</button>
-        <button onclick="toggleFullscreen()">${ICONS.expand}</button>
+        <button id="pFsBtn" onclick="toggleFullscreen()" title="全屏">${ICONS.expand}</button>
       </div>
     </div>
   </div>
@@ -1757,10 +1770,11 @@ function openPlayer(it,epIndex,ep,startAt){
   <div class="p-sources" id="pSources"><h3 style="margin:0 0 14px">换源（${variants.length} 个源）</h3>
     <div class="variant-list" id="pSourcesList">${playerSourcesHtml()}</div></div>
   <div class="p-error" id="pError"></div>
-  <button class="p-back" id="pBack" aria-label="返回" onclick="closePlayer()">${ICONS.back}</button>
+  <button class="p-back" id="pBack" aria-label="返回" onclick="playerBack()">${ICONS.back}</button>
   </div>
   ${playerBelowHtml(it,epIndex)}`;
   box.scrollTop=0;
+  if(wasWebFs){const st=$("#pStage");if(st)st.classList.add("web-fs");box.classList.add("web-fs-on");if(P)P.webFs=true;syncFsBtn()}
   document.body.style.overflow="hidden";
   const v=$("#pVideo");
   v.playbackRate=settings.rate;
@@ -1896,7 +1910,7 @@ function saveProgress(){
 function closePlayer(){
   const item=P?P.item:null,returnToDetail=P?P.returnToDetail:false,detailScroll=P?P.detailScroll||0:0;
   if(P){P.closing=true;try{saveProgress()}catch{}teardownMedia();P=null}
-  const box=$("#player");box.className="player";box.innerHTML="";
+  const box=$("#player");box.className="player";box.innerHTML="";exitWebFs();
   document.body.style.overflow="";
   try{if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}catch{}
   try{if(document.webkitFullscreenElement&&document.webkitExitFullscreen)document.webkitExitFullscreen()}catch{}
@@ -1912,31 +1926,71 @@ function toggleFit(){settings.fit=settings.fit==="cover"?"contain":"cover";store
   $("#player").classList.toggle("fit",settings.fit==="contain");$("#pFit").textContent=settings.fit==="cover"?"填充":"适应";
   bubble(settings.fit==="cover"?"填充铺满":"适应画面")}
 function toggleLock(){if(!P)return;P.locked=!P.locked;$("#pLock").style.color=P.locked?"#ffb340":"";bubble(P.locked?"已锁屏":"已解锁");if(P.locked)$("#pUi").classList.add("hide");else showUi(true)}
+/* 全屏：默认网页全屏保留自制控件/手势。容器全屏可用时对播放区容器请求；
+   iPhone Safari 无容器全屏时用 CSS 模拟全屏（竖屏旋转铺满），
+   绝不默认调用 video.webkitEnterFullscreen 进 iOS 系统播放器（原生仅设置里手动开启）。 */
+function isWebFs(){const st=$("#pStage");return !!(st&&st.classList.contains("web-fs"))}
+function isAnyFs(){return !!(document.fullscreenElement||document.webkitFullscreenElement||isWebFs())}
+function syncFsBtn(){const b=$("#pFsBtn");if(b)b.innerHTML=isAnyFs()?ICONS.compress:ICONS.expand}
+function enterWebFs(){
+  const stage=$("#pStage"),box=$("#player");if(!stage)return;
+  if(P)P.fsScroll=box?box.scrollTop:0;
+  stage.classList.add("web-fs");if(box)box.classList.add("web-fs-on");
+  if(P)P.webFs=true;syncFsBtn();showUi();
+}
+function exitWebFs(){
+  const stage=$("#pStage"),box=$("#player");
+  if(stage)stage.classList.remove("web-fs");
+  if(box){box.classList.remove("web-fs-on");if(P&&typeof P.fsScroll==="number")box.scrollTop=P.fsScroll}
+  if(P)P.webFs=false;syncFsBtn();
+}
+function exitAnyFs(){
+  if(isWebFs()){exitWebFs();return true}
+  if(document.fullscreenElement){document.exitFullscreen().catch(()=>{});return true}
+  if(document.webkitFullscreenElement&&document.webkitExitFullscreen){document.webkitExitFullscreen();return true}
+  return false;
+}
+function playerBack(){if(exitAnyFs()){showUi();return}closePlayer()}
 function toggleFullscreen(){if(P&&P.failed){toast("播放源失效，先换源或返回");return}
   const stage=$("#pStage")||$("#player");   // 全屏只进播放区，下方选集/换源不进全屏
-  if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
-  else if(stage.requestFullscreen)stage.requestFullscreen().catch(()=>toast("当前浏览器不支持全屏"));
-  else{const v=$("#pVideo");if(v&&v.webkitEnterFullscreen)v.webkitEnterFullscreen();}}
+  if(exitAnyFs()){showUi();return}
+  if(settings.nativeFs){const v=$("#pVideo");if(v&&v.webkitEnterFullscreen){v.webkitEnterFullscreen();return}}
+  if(stage.requestFullscreen){
+    const pr=stage.requestFullscreen();
+    if(pr&&pr.catch)pr.catch(()=>enterWebFs());
+    setTimeout(()=>{if(!document.fullscreenElement&&!isWebFs())enterWebFs()},600);
+  }
+  else if(stage.webkitRequestFullscreen){try{stage.webkitRequestFullscreen()}catch{enterWebFs()}
+    setTimeout(()=>{if(!document.webkitFullscreenElement&&!isWebFs())enterWebFs()},600)}
+  else enterWebFs();
+}
+document.addEventListener("fullscreenchange",syncFsBtn);
+document.addEventListener("webkitfullscreenchange",syncFsBtn);
 function bubble(main,sub){const b=$("#pBubble");if(!b)return;b.innerHTML=esc(main)+(sub?`<small>${esc(sub)}</small>`:"");
   b.style.display="block";clearTimeout(b._t);b._t=setTimeout(()=>b.style.display="none",900)}
 function showUi(keep){const ui=$("#pUi");if(!ui)return;ui.classList.remove("hide");
   clearTimeout(P?.hideTimer);if(!keep&&P)P.hideTimer=setTimeout(()=>{const v=$("#pVideo");if(P&&!P.failed&&v&&!v.paused&&v.readyState>=3)ui.classList.add("hide")},3200)}
 function bindGestures(box){
   if(box._gesturesBound)return;box._gesturesBound=true;
-  let start=null,longTimer=null,longPress=false,seekDelta=0;
+  let start=null,longTimer=null,longPress=false,seekDelta=0,lastTap=null,tapTimer=null;
   const ignore=e=>e.target.closest("button,input,.p-eps,.p-sources,.p-error,.p-back");
+  // 竖屏网页全屏时播放区旋转 90°，把屏幕坐标换算成播放区本地坐标，手势方向与画面一致
+  const pt=t=>{
+    if(isWebFs()&&innerHeight>innerWidth)return{x:t.clientY,y:innerWidth-t.clientX,w:innerHeight};
+    return{x:t.clientX,y:t.clientY,w:innerWidth};
+  };
   box.addEventListener("touchstart",e=>{
     if(!P||P.failed||ignore(e))return;
     const v=$("#pVideo");if(!v)return;
-    const t=e.touches[0];if(t.clientX<=24)return;   // 左边缘 24px 留给滑动返回，中间拖动才是快进
-    start={x:t.clientX,y:t.clientY,time:Date.now(),vol:v.volume,bright:P.brightness,cur:v.currentTime,mode:null};
+    const q=pt(e.touches[0]);if(q.x<=24)return;   // 左边缘 24px 留给滑动返回，中间拖动才是快进
+    start={x:q.x,y:q.y,w:q.w,time:Date.now(),vol:v.volume,bright:P.brightness,cur:v.currentTime,mode:null};
     longPress=false;
     longTimer=setTimeout(()=>{const vv=$("#pVideo");if(start&&start.mode===null&&P&&!P.locked&&vv){longPress=true;vv.playbackRate=2;bubble("2 倍速播放中")}},480);
   },{passive:true});
   box.addEventListener("touchmove",e=>{
-    if(!start||!P||P.locked||P.failed)return;const v=$("#pVideo");if(!v)return;const t=e.touches[0];
-    const dx=t.clientX-start.x,dy=t.clientY-start.y;
-    if(!start.mode&&Math.max(Math.abs(dx),Math.abs(dy))>14){start.mode=Math.abs(dx)>Math.abs(dy)?"seek":(start.x<innerWidth/2?"bright":"vol");clearTimeout(longTimer)}
+    if(!start||!P||P.locked||P.failed)return;const v=$("#pVideo");if(!v)return;const q=pt(e.touches[0]);
+    const dx=q.x-start.x,dy=q.y-start.y;
+    if(!start.mode&&Math.max(Math.abs(dx),Math.abs(dy))>14){start.mode=Math.abs(dx)>Math.abs(dy)?"seek":(start.x<start.w/2?"bright":"vol");clearTimeout(longTimer)}
     if(start.mode==="seek"){
       const ratio=Math.min(1,Math.abs(dx)/220);
       seekDelta=Math.sign(dx)*Math.round(5+ratio*5);
@@ -1955,7 +2009,18 @@ function bindGestures(box){
     else if(start.mode==="seek"&&seekDelta!==0&&v){v.currentTime=Math.max(0,Math.min(v.duration||0,start.cur+seekDelta));saveProgress()}
     else if(!start.mode&&Date.now()-start.time<300&&!P.failed){
       if(P.locked){bubble("已锁屏，点锁图标解锁");$("#pUi").classList.remove("hide");setTimeout(()=>P?.locked&&!P.failed&&$("#pUi").classList.add("hide"),1600)}
-      else{const ui=$("#pUi");ui.classList.contains("hide")?showUi():ui.classList.add("hide")}
+      else{
+        const now=Date.now(),sx=start.x,sw=start.w;
+        if(lastTap&&now-lastTap<340&&v){   // 双击左右半屏 ±10 秒
+          clearTimeout(tapTimer);lastTap=null;
+          const d=sx<sw/2?-10:10;
+          v.currentTime=Math.max(0,Math.min(v.duration||0,v.currentTime+d));
+          bubble(d>0?"快进 10 秒":"快退 10 秒",fmtTime(v.currentTime)+" / "+fmtTime(v.duration));saveProgress();
+        }else{
+          lastTap=now;clearTimeout(tapTimer);
+          tapTimer=setTimeout(()=>{lastTap=null;if(!P||P.failed)return;const ui=$("#pUi");if(ui)ui.classList.contains("hide")?showUi():ui.classList.add("hide")},300);
+        }
+      }
     }
     start=null;seekDelta=0;
   },{passive:true});
@@ -1970,15 +2035,17 @@ function bindSwipeBack(el,onBack,isContent){
   if(!el||el._swipeBackBound)return;el._swipeBackBound=true;
   let st=null;
   const excluded=t=>t.closest&&t.closest("button,input,textarea,select,a,.row-scroll,.ep-grid,.cast-row,.filter-line,.p-eps,.p-sources,.p-error");
+  // 竖屏网页全屏旋转时，本地坐标换算（本地左边缘=屏幕上边缘），滑动方向与画面一致
+  const lp=t=>(isWebFs()&&innerHeight>innerWidth)?{x:t.clientY,y:innerWidth-t.clientX}:{x:t.clientX,y:t.clientY};
   el.addEventListener("touchstart",e=>{
     if(e.touches.length!==1){st=null;return}
-    const t=e.touches[0],edge=t.clientX<=24;
+    const q=lp(e.touches[0]),edge=q.x<=24;
     if(!edge&&(excluded(e.target)||!isContent(e.target))){st=null;return}
-    st={x:t.clientX,y:t.clientY,edge,mode:null,dx:0};
+    st={x:q.x,y:q.y,edge,mode:null,dx:0};
   },{passive:true});
   el.addEventListener("touchmove",e=>{
     if(!st||e.touches.length!==1)return;
-    const t=e.touches[0],dx=t.clientX-st.x,dy=t.clientY-st.y;
+    const q=lp(e.touches[0]),dx=q.x-st.x,dy=q.y-st.y;
     if(!st.mode){
       if(Math.abs(dy)>14&&Math.abs(dy)>=Math.abs(dx)){st=null;return}   // 纵向滚动优先，不误触
       if(Math.abs(dx)>14&&Math.abs(dx)>Math.abs(dy)*1.4){
@@ -1988,7 +2055,7 @@ function bindSwipeBack(el,onBack,isContent){
     }
     st.dx=dx;
     e.preventDefault();
-    if(document.fullscreenElement||document.webkitFullscreenElement)return;  // 全屏不位移，松手只退全屏
+    if(document.fullscreenElement||document.webkitFullscreenElement||isWebFs())return;  // 全屏不位移，松手只退全屏
     const follow=st.edge?Math.max(0,dx):dx;
     el.style.transform=`translateX(${follow}px)`;
   },{passive:false});
@@ -1999,7 +2066,7 @@ function bindSwipeBack(el,onBack,isContent){
     if(mode!=="swipe")return;
     const threshold=edge?70:80;
     if(Math.abs(dx)>=threshold&&(!edge||dx>0)){
-      if(document.fullscreenElement||document.webkitFullscreenElement){
+      if(document.fullscreenElement||document.webkitFullscreenElement||isWebFs()){
         el.style.transform="";onBack();return;
       }
       el.style.transition="transform .22s ease-out";
@@ -2015,14 +2082,13 @@ function bindSwipeBack(el,onBack,isContent){
   el.addEventListener("touchcancel",finish,{passive:true});
 }
 bindSwipeBack($("#player"),()=>{
-  // 全屏时边缘滑动先退出全屏；非全屏直接返回（回详情或来源列表页）
-  if(document.fullscreenElement){document.exitFullscreen().catch(()=>{});return}
-  if(document.webkitFullscreenElement&&document.webkitExitFullscreen){document.webkitExitFullscreen();return}
+  // 全屏（含网页全屏）时边缘滑动先退出全屏；非全屏直接返回（回详情或来源列表页）
+  if(exitAnyFs()){showUi();return}
   closePlayer();
 },t=>!!(t.closest&&t.closest(".p-below")));
 bindSwipeBack($("#detailOverlay"),()=>closeDetail(),()=>true);
 document.addEventListener("keydown",e=>{
-  if(e.key==="Escape"){if($("#player").classList.contains("on"))closePlayer();else closeDetail()}
+  if(e.key==="Escape"){if(isAnyFs())exitAnyFs();else if($("#player").classList.contains("on"))closePlayer();else closeDetail()}
   if(P&&e.key===" "){e.preventDefault();togglePlay()}
 });
 </script>
@@ -2111,6 +2177,7 @@ function renderMine(){
     <p class="hint">首页推荐、分类、排行榜和搜索结果全部来自你添加的订阅源，点开直接在 App 内播放。</p>
     <div class="btn-row">
       <button class="btn ghost sm" onclick="settings.fit=settings.fit==='cover'?'contain':'cover';store.set('cf_settings',settings);renderMine();toast('播放画面：'+(settings.fit==='cover'?'填充铺满':'适应画面'))">播放画面：${settings.fit==="cover"?"填充铺满":"适应画面"}</button>
+      <button class="btn ghost sm" onclick="settings.nativeFs=!settings.nativeFs;store.set('cf_settings',settings);renderMine();toast(settings.nativeFs?'全屏方式：iOS 原生播放器':'全屏方式：网页全屏（保留自制手势）')">全屏方式：${settings.nativeFs?"iOS 原生播放器":"网页全屏（自制手势）"}</button>
       <button class="btn danger sm" onclick="clearCache()">清理缓存</button>
     </div>
     <p class="hint" style="margin-top:14px">说明：CineFinder 零预置源，不提供、不内置任何第三方资源站；播放内容来自你自己添加的订阅。</p>
