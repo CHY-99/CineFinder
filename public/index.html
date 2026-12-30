@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#0b0e14">
-<meta name="cinefinder-build" content="2026-12-30-source-health-5">
+<meta name="cinefinder-build" content="2026-12-30-dedupe-source-6">
 <title>CineFinder · 影视</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%23e50914'/%3E%3Cpath d='M38 30l34 20-34 20z' fill='white'/%3E%3C/svg%3E">
 <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.13/dist/hls.min.js" defer></script>
@@ -77,6 +77,18 @@ img{display:block;max-width:100%}
 .site-row small{color:var(--muted);display:block;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .site-row .st-ok{color:#7be2a8}.site-row .st-fail{color:#ff8a8a}.site-row .st-load{color:var(--gold)}
 .src-tag{display:inline-block;background:rgba(46,204,113,.16);color:#7be2a8;border-radius:5px;padding:1px 6px;font-size:11px;margin-right:5px}
+.src-tag.multi{background:rgba(255,122,26,.2);color:#ffb37a;font-weight:700}
+.variant-list{display:grid;gap:10px}
+.variant-row{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:13px 15px;min-width:0}
+.variant-row.on{border-color:var(--red);background:rgba(229,9,20,.1)}
+.variant-row.bad{opacity:.55}
+.variant-row .grow{flex:1;min-width:0}
+.variant-row b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.variant-row small{color:var(--muted);display:block;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.variant-row .cur{color:#ffb3b3;font-weight:800;font-size:13px;flex:none}
+.health-tag{flex:none;font-size:11px;font-weight:700;border-radius:6px;padding:3px 8px;background:rgba(255,255,255,.1);color:#c3cede}
+.health-tag.ok{background:rgba(46,204,113,.18);color:#7be2a8}
+.health-tag.bad{background:rgba(229,9,20,.18);color:#ff8a8a}
 .filters{display:grid;gap:12px;margin:18px 0 22px}.filter-line{display:flex;gap:9px;align-items:center;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}.filter-line::-webkit-scrollbar{display:none}
 .filter-line .fl{flex:none;color:var(--muted);font-size:13px;width:36px}
 .panel{background:var(--bg2);border:1px solid var(--line);border-radius:18px;padding:20px;margin-top:18px}
@@ -110,10 +122,29 @@ img{display:block;max-width:100%}
 .ep-btn.playing{border-color:var(--red);color:#ffb3b3}
 .cast-row{display:flex;gap:16px;overflow-x:auto;padding-bottom:6px;scrollbar-width:none}.cast{text-align:center;flex:none;width:76px}.cast img,.cast .ava{width:64px;height:64px;border-radius:50%;object-fit:cover;margin:auto;background:var(--card2);display:flex;align-items:center;justify-content:center;font-weight:800}
 .cast small{color:var(--muted);display:block;margin-top:5px;font-size:12px}
-/* 播放器 */
-.player{position:fixed;inset:0;z-index:100;background:#000;display:none}.player.on{display:block}
-.player video{width:100%;height:100%;object-fit:cover;background:#000}
+/* 播放器：上方 16:9 播放区吸顶，下方片名/换源/选集可滚动（爱优腾式）；全屏只进播放区 */
+.player{position:fixed;inset:0;z-index:100;background:var(--bg);display:none;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.player.on{display:block}
+.p-stage{position:sticky;top:0;z-index:20;background:#000;height:min(56.25vw,62dvh);min-height:200px}
+.p-stage:fullscreen{height:100%;width:100%}
+.p-stage:-webkit-full-screen{height:100%;width:100%}
+.player video{width:100%;height:100%;object-fit:cover;background:#000;display:block}
 .player.fit video{object-fit:contain}
+.p-below{max-width:1100px;margin:auto;padding:18px 18px calc(40px + env(safe-area-inset-bottom))}
+.p-below h1{font-size:22px;margin:0 0 8px}
+.p-below .meta{color:var(--muted);font-size:13px;display:flex;gap:10px;flex-wrap:wrap;margin-bottom:6px}
+.p-below .meta .rate{color:var(--gold);font-weight:800}
+.p-below section{margin-top:24px}
+.p-below .sec-head h2{font-size:18px}
+.p-below .overview{color:#c3cede;line-height:1.85}
+@media(max-height:500px) and (orientation:landscape){
+  /* 手机横屏：播放区占满一屏，下方选集/换源上滑可见，不吸顶遮挡 */
+  .p-stage{position:relative;height:100dvh}
+}
+@media(min-width:900px){
+  .p-stage{height:min(56.25vw,68dvh)}
+  .p-below{padding:22px 24px 48px}
+}
 .p-ui{position:absolute;inset:0;z-index:5;transition:opacity .25s}.p-ui.hide{opacity:0;pointer-events:none}
 .p-back{position:absolute;top:calc(12px + env(safe-area-inset-top));left:16px;z-index:40;width:44px;height:44px;border-radius:50%;background:rgba(0,0,0,.6);border:1px solid rgba(255,255,255,.25);display:flex;align-items:center;justify-content:center;color:#fff;cursor:pointer}
 .p-back svg{width:22px;height:22px}
@@ -140,6 +171,11 @@ img{display:block;max-width:100%}
 .p-bubble{position:absolute;top:38%;left:50%;transform:translate(-50%,-50%);background:rgba(0,0,0,.72);border-radius:14px;padding:14px 22px;text-align:center;font-weight:800;font-size:18px;display:none;pointer-events:none}
 .p-bubble small{display:block;color:#c3cede;font-weight:600;font-size:13px;margin-top:4px}
 .p-eps{position:absolute;top:0;right:0;bottom:0;width:min(340px,86vw);background:rgba(13,17,26,.97);padding:70px 18px 20px;overflow-y:auto;display:none;z-index:15}.p-eps.on{display:block}
+.p-sources{position:absolute;top:0;right:0;bottom:0;width:min(360px,88vw);background:rgba(13,17,26,.97);padding:70px 18px 20px;overflow-y:auto;display:none;z-index:35}.p-sources.on{display:block}
+.p-sources .variant-row{background:#1a2233}
+.p-line-row{display:flex;gap:8px;flex-wrap:wrap;margin:-2px 0 4px 2px}
+.p-line-row button{background:#26314a;border:1px solid rgba(255,255,255,.16);border-radius:9px;padding:7px 13px;font-size:13px;font-weight:700;color:#fff}
+.p-line-row button.on{border-color:var(--red);color:#ffb3b3}
 .toast{position:fixed;left:50%;bottom:calc(var(--nav-h) + 22px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(16px);background:#222c42;border:1px solid var(--line);padding:12px 20px;border-radius:12px;z-index:200;opacity:0;pointer-events:none;transition:.25s;max-width:88vw;text-align:center;font-size:14px;box-shadow:0 14px 40px rgba(0,0,0,.5)}
 .toast.on{opacity:1;transform:translateX(-50%)}
 @media(min-width:900px){
@@ -777,13 +813,23 @@ function urlHealth(u){
   if(Date.now()-(h.at||0)>(HEALTH_TTL[h.s]||0))return"unknown";
   return h.s;
 }
-function itemHealth(it){
+function singleItemHealth(it){
   const urls=itemPlayUrls(it);
   if(!urls.length)return"unknown";           // 还没拉到播放地址的条目不误杀
   const states=urls.map(urlHealth);
   if(states.includes("ok"))return"ok";
   if(states.every(x=>x==="bad"))return"bad";
   return"unknown";
+}
+function itemHealth(it){
+  // 合并条目：任一源可播就算可播，全部源失效才算失效
+  if(it&&Array.isArray(it.variants)&&it.variants.length>1){
+    const states=it.variants.map(singleItemHealth);
+    if(states.includes("ok"))return"ok";
+    if(states.every(x=>x==="bad"))return"bad";
+    return"unknown";
+  }
+  return singleItemHealth(it);
 }
 function siteHealthStats(api){
   const c=siteCache[api];let checked=0,bad=0,ok=0;
@@ -794,6 +840,9 @@ function siteHealthStats(api){
   return{checked,bad,ok,dead:checked>=5&&ok===0};
 }
 function isVisibleItem(it){
+  // 合并条目只要还有一个源没失效就展示，失效的源在换源列表里排后标注
+  if(it&&Array.isArray(it.variants)&&it.variants.length>1)
+    return it.variants.some(v=>singleItemHealth(v)!=="bad"&&!(v.siteApi&&siteHealthStats(v.siteApi).dead));
   if(itemHealth(it)==="bad")return false;
   if(it.siteApi&&siteHealthStats(it.siteApi).dead)return false;
   return true;
@@ -865,11 +914,15 @@ function scheduleHealthCheck(items,limit=60){
   let added=0;
   for(const it of items){
     if(added>=limit||healthQueue.length>=140)break;
-    if(itemHealth(it)!=="unknown")continue;
-    for(const u of itemPlayUrls(it)){
-      if(urlHealth(u)!=="unknown"||healthQueued.has(u))continue;
-      healthQueued.add(u);healthQueue.push(u);added++;
-      break;                                   // 每条先查主线路，失效后再查备线路由下轮触发
+    // 合并条目逐个源抽查，这样换源列表能标出哪个源失效、哪个可播
+    for(const v of (Array.isArray(it.variants)&&it.variants.length?it.variants:[it])){
+      if(added>=limit||healthQueue.length>=140)break;
+      if(singleItemHealth(v)!=="unknown")continue;
+      for(const u of itemPlayUrls(v)){
+        if(urlHealth(u)!=="unknown"||healthQueued.has(u))continue;
+        healthQueued.add(u);healthQueue.push(u);added++;
+        break;                                 // 每条先查主线路，失效后再查备线路由下轮触发
+      }
     }
   }
   if(added)pumpHealthQueue();
@@ -898,12 +951,176 @@ function allHomeItems(){
   if(!subs.length&&tmdbHome)return [...(tmdbHome.trending||[]),...(tmdbHome.latest||[]),...(tmdbHome.popular||[])];
   return [];
 }
-function dedupe(items){
-  const seen=new Map();
-  for(const it of items){const k=(it.title||"").replace(/\s+/g,"")+"|"+(it.year||"");
-    if(!seen.has(k))seen.set(k,it);
-    else{const old=seen.get(k);if((it.episodes?.length||0)>(old.episodes?.length||0))seen.set(k,it);}}
-  return[...seen.values()];
+/* ============ 同片多源合并：搜索/首页/发现只出一张卡，重复内容靠换源播放 ============ */
+const CN_NUM={一:1,二:2,三:3,四:4,五:5,六:6,七:7,八:8,九:9};
+function cnNum(s){
+  s=String(s||"").trim();
+  if(/^\d+$/.test(s))return parseInt(s,10);
+  if(s==="十")return 10;
+  const m=s.match(/^([一二三四五六七八九])?十([一二三四五六七八九])?$/);
+  if(m)return (m[1]?CN_NUM[m[1]]:1)*10+(m[2]?CN_NUM[m[2]]:0);
+  return CN_NUM[s]||0;
+}
+function titleParts(title){
+  // 归一化片名：去空格标点、画质/语言后缀、尾部年份；季数单独抽出——
+  // 「片名」「片名 第一季」合并，「片名 第二季」与第一季分开，续集数字保留在片名里不误合并
+  let t=String(title||"").normalize("NFKC").trim();
+  let season=1;
+  t=t.replace(/[\[【(（][^\]】)）]{0,16}(高清|超清|蓝光|4K|HD|国语|粤语|中字|字幕|完结|更新至|抢先|TC|TS|未删减)[^\]】)）]{0,16}[\]】)）]/gi," ");
+  let m=t.match(/第\s*([0-9一二三四五六七八九十]+)\s*季/);
+  if(m){season=cnNum(m[1])||1;t=t.replace(m[0]," ")}
+  else if((m=t.match(/\bseason\s*(\d{1,2})\b/i))){season=parseInt(m[1],10)||1;t=t.replace(m[0]," ")}
+  else if((m=t.match(/(^|[\s\-_:：])S(\d{1,2})($|[\s\-_:：])/i))){season=parseInt(m[2],10)||1;t=t.replace(m[0]," ")}
+  t=t.replace(/[\s\-_:：(（\[]?(19|20)\d{2}[)）\]]?\s*$/," ");
+  t=t.replace(/(高清|超清|蓝光|4K|HD|国语版|粤语版|中字版|完整版|未删减版|导演剪辑版)\s*$/i,"");
+  const base=t.toLowerCase().replace(/[\s\-_·・:：,，.。!！?？'’"“”《》<>\/\\|()（）\[\]【】+&＆~～]+/g,"");
+  return{base,season};
+}
+function mergeKeyOf(it){const p=titleParts(it&&it.title);return p.base+"|S"+p.season}
+function epCountEstimate(it){
+  // 目录缓存里选集可能被截断，用备注里的「更新至20集/全20集」估算真实集数
+  let n=(it.episodes||[]).length;
+  const r=String(it.remarks||"");
+  const m=r.match(/(?:更新至|更至|更新到|第)\s*(\d+)\s*集/)||r.match(/全\s*(\d+)\s*集/)||r.match(/(\d+)\s*集全/);
+  if(m)n=Math.max(n,parseInt(m[1],10)||0);
+  return n;
+}
+function areaGroups(area){
+  const s=String(area||"");const out=new Set();
+  if(/中国大陆|内地|大陆|中国/.test(s))out.add("中国");
+  for(const a of["香港","台湾","韩国","日本","美国","英国","法国","德国","印度","泰国","俄罗斯","西班牙","意大利","加拿大","澳大利亚"])
+    if(s.includes(a))out.add(a);
+  return out;
+}
+function sameWorkCompatible(a,b){
+  // 同名同季前提下，再用年份/类型/集数/地区把不同作品分开
+  if(a.year&&b.year&&String(a.year)!==String(b.year))return false;
+  const main=["电影","电视剧","动漫","综艺"];
+  if(main.includes(a.category)&&main.includes(b.category)&&a.category!==b.category){
+    const pair=[a.category,b.category].sort().join("/");
+    if(pair!=="动漫/电视剧"){           // 动漫常被不同源标成电视剧，允许合并
+      const ea=epCountEstimate(a),eb=epCountEstimate(b);
+      if(Math.max(ea,eb)>=4&&Math.min(ea,eb)<=2)return false;  // 电影版 vs 剧版分开
+    }
+  }
+  const ga=areaGroups(a.area),gb=areaGroups(b.area);
+  if(ga.size&&gb.size&&![...ga].some(x=>gb.has(x)))return false;  // 不同国家同名片分开
+  return true;
+}
+function variantIdentity(v){
+  return (v.siteApi||v.source||"")+"|"+(v.vodId||((v.episodes||[])[0]||{}).url||v.playUrl||v.title||"");
+}
+function stripVariant(it){
+  if(!it)return it;
+  const{variants,sourceCount,sourceNames,mergeKey,...rest}=it;
+  return rest;
+}
+function variantHealthRank(v){
+  if(v.siteApi&&siteHealthStats(v.siteApi).dead)return 2;
+  const h=singleItemHealth(v);
+  return h==="ok"?0:h==="bad"?2:1;
+}
+function sortVariants(variants){
+  // 默认源：健康可播优先，其次集数多、海报全、评分高
+  return[...variants].sort((a,b)=>
+    variantHealthRank(a)-variantHealthRank(b)||
+    epCountEstimate(b)-epCountEstimate(a)||
+    itemScore(b)-itemScore(a)||
+    (parseFloat(b.rating)||0)-(parseFloat(a.rating)||0)||
+    (b.popularity||0)-(a.popularity||0));
+}
+function buildMerged(groupItems){
+  // 同一源重复条目只保留信息最全的一条作为该源的 variant
+  const byId=new Map();
+  for(const v of groupItems){
+    const k=variantIdentity(v),old=byId.get(k);
+    if(!old||epCountEstimate(v)>epCountEstimate(old)||itemScore(v)>itemScore(old))byId.set(k,v);
+  }
+  const variants=sortVariants([...byId.values()]);
+  const rep=variants[0];
+  const fill=key=>rep[key]||(variants.find(v=>v[key])||{})[key]||rep[key];
+  const sourceNames=[...new Set(variants.map(v=>v.siteName||v.source||"我的订阅"))];
+  const merged={...rep,
+    poster:fill("poster"),backdrop:fill("backdrop"),overview:fill("overview"),
+    area:fill("area"),year:fill("year"),director:fill("director"),
+    cast:(rep.cast||[]).length?rep.cast:fill("cast"),
+    genres:(rep.genres||[]).length?rep.genres:fill("genres"),
+    rating:String(Math.max(...variants.map(v=>parseFloat(v.rating)||0))||rep.rating||""),
+    popularity:Math.max(...variants.map(v=>v.popularity||0)),
+    updated:variants.map(v=>String(v.updated||"")).sort().pop()||rep.updated,
+    remarks:(variants.find(v=>epCountEstimate(v)===Math.max(...variants.map(epCountEstimate)))||rep).remarks||rep.remarks,
+    variants,sourceCount:new Set(variants.map(v=>v.siteApi||v.source||"")).size,
+    sourceNames,mergeKey:mergeKeyOf(rep)};
+  if(merged.rating==="0")merged.rating="";
+  return merged;
+}
+function mergeItems(items){
+  const groups=new Map();               // 片名季数 -> [子组]，子组内才是同一部作品
+  const pushVariant=v=>{
+    if(!v||!v.title)return;
+    const key=mergeKeyOf(v);
+    if(!groups.has(key))groups.set(key,[]);
+    const subs2=groups.get(key);
+    const sub=subs2.find(g=>g.items.every(x=>sameWorkCompatible(x,v)));
+    if(sub)sub.items.push(v);else subs2.push({items:[v]});
+  };
+  for(const it of items||[]){
+    if(!it)continue;
+    if(Array.isArray(it.variants)&&it.variants.length){
+      // 已合并条目再次合并：展开各源，当前激活源用最新数据覆盖
+      const repKey=variantIdentity(it);let replaced=false;
+      for(const v of it.variants){
+        if(variantIdentity(v)===repKey){pushVariant(stripVariant(it));replaced=true}
+        else pushVariant(v);
+      }
+      if(!replaced)pushVariant(stripVariant(it));
+    }else pushVariant(it);
+  }
+  const out=[];
+  for(const subs2 of groups.values())for(const g of subs2)out.push(buildMerged(g.items));
+  return out;
+}
+function dedupe(items){return mergeItems(items)}
+function sourceTagHtml(it){
+  if(it&&it.sourceCount>1)return`<span class="src-tag multi">${it.sourceCount} 个源</span>`;
+  return it&&it.source?`<span class="src-tag">${esc(it.source)}</span>`:"";
+}
+function activateVariant(merged,variant){
+  // 把合并条目切换到某个源：选集/备注/来源换成该源，variants 保留以便再换
+  return{...variant,id:merged.id,title:merged.title,
+    poster:variant.poster||merged.poster,backdrop:variant.backdrop||merged.backdrop,
+    overview:variant.overview||merged.overview,year:variant.year||merged.year,
+    area:variant.area||merged.area,rating:variant.rating||merged.rating,
+    cast:(variant.cast||[]).length?variant.cast:merged.cast,
+    genres:(variant.genres||[]).length?variant.genres:merged.genres,
+    director:variant.director||merged.director,
+    variants:merged.variants,sourceCount:merged.sourceCount,
+    sourceNames:merged.sourceNames,mergeKey:merged.mergeKey};
+}
+function healthLabel(v){
+  if(v.siteApi&&siteHealthStats(v.siteApi).dead)return["失效","bad"];
+  const h=singleItemHealth(v);
+  return h==="ok"?["可播","ok"]:h==="bad"?["失效","bad"]:["未检测",""];
+}
+function variantRowHtml(v,i,current,onclick){
+  const[hl,hc]=healthLabel(v);
+  const eps=epCountEstimate(v);
+  const sub=[eps?`共 ${eps} 集`:"选集待加载",v.remarks,v.year].filter(Boolean).join(" · ");
+  return`<button class="variant-row ${current?"on":""} ${hc==="bad"?"bad":""}" onclick="${onclick}">
+    <span class="grow"><b>${esc(v.siteName||v.source||"我的订阅")}</b><small>${esc(sub)}</small></span>
+    <span class="health-tag ${hc}">${hl}</span>${current?`<span class="cur">当前源</span>`:""}</button>`;
+}
+function trimForStore(it){
+  // 收藏/历史里保存合并条目时瘦身：有 vod_id 的源选集打开时可回源补全
+  const trimOne=v=>({...stripVariant(v),
+    episodes:v.vodId?(v.episodes||[]).slice(0,3):(v.episodes||[]).slice(0,80),
+    overview:(v.overview||"").slice(0,300)});
+  const out=trimOne(it);
+  if(Array.isArray(it.variants)&&it.variants.length>1){
+    out.variants=it.variants.map(trimOne);
+    out.sourceCount=it.sourceCount;out.sourceNames=it.sourceNames;out.mergeKey=it.mergeKey;
+  }
+  return out;
 }
 /* ============ 卡片与区块 ============ */
 const itemRegistry=new Map();
@@ -913,7 +1130,7 @@ function posterHtml(it){
   return`<div class="poster">${inner}${it.rating?`<span class="badge-rate">${esc(it.rating)}</span>`:""}${it.remarks?`<span class="badge-remark">${esc(it.remarks)}</span>`:""}</div>`;
 }
 function cardHtml(it){
-  return`<div class="card" onclick="openDetail('${reg(it)}')">${posterHtml(it)}<h3>${esc(it.title)}</h3><p>${it.source?`<span class="src-tag">${esc(it.source)}</span>`:""}${esc([it.year,it.category,it.area].filter(Boolean).join(" · "))}</p></div>`;
+  return`<div class="card" onclick="openDetail('${reg(it)}')">${posterHtml(it)}<h3>${esc(it.title)}</h3><p>${sourceTagHtml(it)}${esc([it.year,it.category,it.area].filter(Boolean).join(" · "))}</p></div>`;
 }
 function rowSection(title,items,moreCat){
   if(!items.length)return"";
@@ -959,7 +1176,7 @@ function renderHome(){
       <div class="hero-grad"></div>
       <div class="hero-info"><span class="hero-tag">${esc(it.category||"精选推荐")}</span>
         <h1>${esc(it.title)}</h1>
-        <div class="hero-meta">${it.rating?`<span class="rate">${esc(it.rating)} 分</span>`:""}<span>${esc(it.year||"")}</span><span>${esc(it.area||"")}</span><span>${esc((it.genres||[]).join(" / "))}</span>${it.remarks?`<span>${esc(it.remarks)}</span>`:""}</div>
+        <div class="hero-meta">${it.rating?`<span class="rate">${esc(it.rating)} 分</span>`:""}<span>${esc(it.year||"")}</span><span>${esc(it.area||"")}</span><span>${esc((it.genres||[]).join(" / "))}</span>${it.remarks?`<span>${esc(it.remarks)}</span>`:""}${it.sourceCount>1?`<span>${it.sourceCount} 个源可换</span>`:""}</div>
         <p class="hero-desc">${esc(it.overview||"暂无简介，点开详情查看更多信息。")}</p>
         <div style="display:flex;gap:12px;flex-wrap:wrap">
           <button class="btn primary" onclick="playItem('${reg(it)}',0)">${ICONS.play} 立即观看</button>
@@ -1045,8 +1262,9 @@ function renderSearch(){
   if(s.loading&&!(s.results&&s.results.length))html+=`<div class="grid" style="margin-top:26px">${"<div class=skel></div>".repeat(10)}</div><p style="color:var(--muted);text-align:center">正在搜索你的订阅源…${s.progress?`已查 ${s.progress.done}/${s.progress.total} 个源`:""}</p>`;
   else if(s.results){
     const visResults=visibleItems(s.results);scheduleHealthCheck(visResults,60);
-    html+=`<section class="section"><div class="sec-head"><h2>「${esc(s.q)}」的结果</h2><span style="color:var(--muted);font-size:13px">${s.loading&&s.progress?`正在查源 ${s.progress.done}/${s.progress.total} · `:""}共 ${visResults.length} 条</span></div>`;
-    if(visResults.length)html+=`<div class="grid">${visResults.map(it=>`<div><div class="card" onclick="openDetail('${reg(it)}')">${posterHtml(it)}<h3>${esc(it.title)}</h3><p><span class="src-tag">${esc(it.source||"订阅")}</span>${esc([it.year,it.category].filter(Boolean).join(" · "))}</p></div></div>`).join("")}</div>`;
+    const mergedCount=visResults.filter(it=>it.sourceCount>1).length;
+    html+=`<section class="section"><div class="sec-head"><h2>「${esc(s.q)}」的结果</h2><span style="color:var(--muted);font-size:13px">${s.loading&&s.progress?`正在查源 ${s.progress.done}/${s.progress.total} · `:""}共 ${visResults.length} 部${mergedCount?`（${mergedCount} 部已合并多源）`:""}</span></div>`;
+    if(visResults.length)html+=`<div class="grid">${visResults.map(cardHtml).join("")}</div>`;
     else if(!s.loading)html+=`<div class="empty"><h2>没搜到「${esc(s.q)}」</h2><p>${subs.length?`已查 ${s.progress?s.progress.total:0} 个订阅源，都没有这部，可以换个关键词，或确认订阅源在「我的」里加载正常。`:"你还没有添加订阅，先去「我的」添加订阅地址，之后就能在这里多源搜索。"}</p>
       ${subs.length?"":'<button class="btn primary" onclick="go(\'mine\')">去添加订阅</button>'}</div>`;
     html+=`</section>`;
@@ -1084,20 +1302,22 @@ async function doSearch(keepCond){
   searchHist=[q,...searchHist.filter(x=>x!==q)].slice(0,20);store.set("cf_search_hist",searchHist);
   const kw=(cond.keyword||"").trim();
   const sites=tvboxSites();
-  searchState.loading=true;searchState.results=[];
+  searchState.loading=true;searchState.results=[];searchState.raw=[];
   searchState.progress={done:0,total:kw?sites.length:0};
   renderSearch();
-  const found=new Map();
   const addItems=items=>{
-    for(const it of items){
-      const k=(it.title||"").replace(/\s+/g,"")+"|"+(it.year||"")+"|"+(it.source||"");
-      if(!found.has(k)||(it.episodes?.length||0)>(found.get(k).episodes?.length||0))found.set(k,it);
-    }
-    searchState.results=[...found.values()].sort((a,b)=>((b.episodes?.length?1:0)-(a.episodes?.length?1:0))||((parseFloat(b.rating)||0)-(parseFloat(a.rating)||0)));
+    // 原始结果累积后统一合并：同片多源只出一张卡，重复内容在详情/播放里换源
+    searchState.raw.push(...items);
+    const kwKey=kw?titleParts(kw).base:"";
+    searchState.results=mergeItems(searchState.raw).sort((a,b)=>
+      ((titleParts(b.title).base===kwKey)-(titleParts(a.title).base===kwKey))||
+      (b.sourceCount-a.sourceCount)||
+      (epCountEstimate(b)-epCountEstimate(a))||
+      ((parseFloat(b.rating)||0)-(parseFloat(a.rating)||0)));
     if(currentView==="search")renderSearch();
   };
   // 1) 本地目录 + 已缓存的源内容，先出结果
-  addItems(dedupe([...localItems(),...remoteItems()]).filter(it=>matchAI(it,cond)));
+  addItems([...localItems(),...remoteItems()].filter(it=>matchAI(it,cond)));
   // 2) 逐源查接口（并发上限 5），到一个显示一个
   if(kw&&sites.length){
     await pool(sites,5,async site=>{
@@ -1169,7 +1389,11 @@ async function ensureDetail(it){
       const merged={...it,...full,id:it.id,
         poster:full.poster||it.poster,backdrop:full.backdrop||it.backdrop,
         overview:full.overview||it.overview,episodes:(full.episodes||[]).length?full.episodes:it.episodes,
-        playUrl:full.playUrl||it.playUrl,source:it.source};
+        playUrl:full.playUrl||it.playUrl,source:it.source,
+        variants:it.variants,sourceCount:it.sourceCount,sourceNames:it.sourceNames,mergeKey:it.mergeKey};
+      // 补全结果同步回 variants，换走再换回来不用重新拉
+      if(Array.isArray(merged.variants))
+        merged.variants=merged.variants.map(v=>variantIdentity(v)===variantIdentity(merged)?stripVariant(merged):v);
       itemRegistry.set(it.id,merged);
       if(detailItem&&detailItem.id===it.id){detailItem=merged;renderDetail(merged);}
       return merged;
@@ -1177,14 +1401,28 @@ async function ensureDetail(it){
   }catch{}
   return it;
 }
-function isFav(it){return favs.some(f=>f.title===it.title&&f.year===it.year)}
+function isFav(it){return favs.some(f=>mergeKeyOf(f)===mergeKeyOf(it)&&(!f.year||!it.year||String(f.year)===String(it.year)))}
 function toggleFav(id){const it=itemRegistry.get(id);if(!it)return;
-  if(isFav(it)){favs=favs.filter(f=>!(f.title===it.title&&f.year===it.year));toast("已取消收藏")}
-  else{favs.unshift(it);toast("已收藏，可在「我的」查看")}
+  if(isFav(it)){favs=favs.filter(f=>!(mergeKeyOf(f)===mergeKeyOf(it)&&(!f.year||!it.year||String(f.year)===String(it.year))));toast("已取消收藏")}
+  else{favs.unshift(trimForStore(it));toast("已收藏，可在「我的」查看")}
   store.set("cf_favs",favs);renderDetail(detailItem);}
+async function switchDetailSource(idx){
+  const cur=detailItem;if(!cur||!Array.isArray(cur.variants))return;
+  const variant=cur.variants[idx];if(!variant)return;
+  if(variantIdentity(variant)===variantIdentity(cur))return;
+  let next=activateVariant(cur,variant);
+  detailItem=next;itemRegistry.set(next.id,next);renderDetail(next);
+  toast("已换到「"+(variant.siteName||variant.source||"该源")+"」");
+  next=await ensureDetail(next);          // 该源选集没拉全时回源补详情
+  if(detailItem&&detailItem.id===next.id&&variantIdentity(detailItem)===variantIdentity(next)){
+    detailItem=next;renderDetail(next);
+  }
+}
 function renderDetail(it){
   if(!it)return;const eps=it.episodes||[];
-  const related=it.related?.length?it.related:dedupe(allHomeItems()).filter(x=>x.category===it.category&&x.title!==it.title).slice(0,12);
+  const related=it.related?.length?it.related:dedupe(allHomeItems()).filter(x=>x.category===it.category&&mergeKeyOf(x)!==mergeKeyOf(it)).slice(0,12);
+  const variants=Array.isArray(it.variants)?it.variants:[];
+  const curVarKey=variantIdentity(it);
   $("#detailOverlay").innerHTML=`
   <div class="detail-hero">
     ${it.backdrop||it.poster?`<img class="bg" src="${esc(it.backdrop||it.poster)}" onerror="this.remove()">`:""}
@@ -1202,7 +1440,9 @@ function renderDetail(it){
   <div class="detail-body">
     <section><h2 style="font-size:18px">剧情简介</h2><p style="color:#c3cede;line-height:1.85">${esc(it.overview||"暂无简介。")}</p>
     ${it.director?`<p style="color:var(--muted)">导演：${esc(it.director)}</p>`:""}
-    <p style="color:var(--muted);font-size:13px">来源：${esc(it.source||"我的订阅")}</p></section>
+    <p style="color:var(--muted);font-size:13px">当前源：${esc(it.siteName||it.source||"我的订阅")}${it.sourceCount>1?` · 共 ${it.sourceCount} 个源有这部片，可在下面换源`:""}</p></section>
+    ${variants.length>1?`<section class="section"><div class="sec-head"><h2>换源</h2><span style="color:var(--muted);font-size:13px">${variants.length} 个源 · 点选切换选集</span></div>
+      <div class="variant-list">${variants.map((v,i)=>variantRowHtml(v,i,variantIdentity(v)===curVarKey,`switchDetailSource(${i})`)).join("")}</div></section>`:""}
     ${eps.length?`<section class="section"><div class="sec-head"><h2>选集</h2><span style="color:var(--muted);font-size:13px">共 ${eps.length} 集</span></div>
       <div class="ep-grid">${eps.map((e,i)=>`<button class="ep-btn" onclick="playItem('${reg(it)}',${i})">${esc(e.name)}</button>`).join("")}</div></section>`:""}
     ${(it.cast||[]).length?`<section class="section"><div class="sec-head"><h2>演员</h2></div>
@@ -1239,19 +1479,90 @@ function teardownMedia(){
   const v=$("#pVideo");
   if(v){try{v.pause()}catch{}try{v.removeAttribute("src");v.load()}catch{}}
 }
+function epNumber(name,idx){
+  const m=String(name||"").match(/第\s*([0-9一二三四五六七八九十]+)\s*[集话期]/)||String(name||"").match(/(?:EP|E)\s*(\d+)/i)||String(name||"").match(/^(\d+)$/);
+  if(m)return cnNum(m[1])||parseInt(m[1],10)||idx+1;
+  return idx+1;
+}
+function playerVariantsOf(it){
+  return Array.isArray(it.variants)&&it.variants.length?it.variants:[stripVariant(it)];
+}
+function playerSourcesHtml(){
+  // 换源列表：当前源排最前，其余按健康/集数排，失效源标注排后；当前源附线路切换
+  if(!P)return"";
+  const curKey=variantIdentity(P.item);
+  const order=P.variants.map((v,i)=>({v,i,cur:variantIdentity(v)===curKey}))
+    .sort((a,b)=>(b.cur-a.cur)||variantHealthRank(a.v)-variantHealthRank(b.v)||epCountEstimate(b.v)-epCountEstimate(a.v));
+  return order.map(({v,i,cur})=>{
+    let html=variantRowHtml(v,i,cur,`switchPlayerSource(${i})`);
+    if(cur&&P.urls.length>1)
+      html+=`<div class="p-line-row">${P.urls.map((u,j)=>`<button class="${j===P.altIdx?"on":""}" onclick="switchLineTo(${j})">线路 ${j+1}</button>`).join("")}</div>`;
+    return html;
+  }).join("");
+}
+function playerBelowHtml(it,epIndex){
+  const eps=it.episodes||[];
+  const variants=playerVariantsOf(it);
+  return`<div class="p-below">
+    <h1>${esc(it.title)}</h1>
+    <div class="meta">${it.rating?`<span class="rate">${esc(it.rating)} 分</span>`:""}<span>${esc(it.year||"")}</span><span>${esc(it.area||"")}</span><span>${esc(it.category||"")}</span><span>${esc((it.genres||[]).join(" / "))}</span>${it.remarks?`<span>${esc(it.remarks)}</span>`:""}<span>当前源：${esc(it.siteName||it.source||"我的订阅")}</span></div>
+    ${variants.length>1||(P&&P.urls.length>1)?`<section><div class="sec-head"><h2>换源</h2><span style="color:var(--muted);font-size:13px">${variants.length} 个源 · 点选直接切换播放</span></div>
+      <div class="variant-list" id="pBelowSources">${playerSourcesHtml()}</div></section>`:""}
+    ${eps.length>1?`<section><div class="sec-head"><h2>选集</h2><span style="color:var(--muted);font-size:13px">共 ${eps.length} 集</span></div>
+      <div class="ep-grid">${eps.map((e,i)=>`<button class="ep-btn ${i===epIndex?"playing":""}" onclick="playItem('${reg(it)}',${i})">${esc(e.name)}</button>`).join("")}</div></section>`:""}
+    ${it.overview?`<section><div class="sec-head"><h2>剧情简介</h2></div><p class="overview">${esc(it.overview)}</p></section>`:""}
+  </div>`;
+}
+function refreshPlayerPanels(){
+  const below=$("#pBelowSources");if(below)below.innerHTML=playerSourcesHtml();
+  const drawer=$("#pSourcesList");if(drawer)drawer.innerHTML=playerSourcesHtml();
+}
+function openPlayerSources(){
+  hidePlayerError();
+  const el=$("#pSources");if(el){refreshPlayerPanels();el.classList.add("on")}
+  const eps=$("#pEps");if(eps)eps.classList.remove("on");
+  showUi(true);
+}
+async function switchPlayerSource(idx){
+  if(!P)return;
+  const variant=P.variants[idx];if(!variant)return;
+  if(variantIdentity(variant)===variantIdentity(P.item)){
+    toast("已经是这个源了");return;
+  }
+  const v=$("#pVideo");
+  const curTime=v&&isFinite(v.currentTime)?v.currentTime:0;
+  const curEpNum=epNumber(P.ep.name,P.epIndex);
+  let target=activateVariant(P.item,variant);
+  if(!(target.episodes||[]).length||((target.episodes||[]).length<=3&&target.vodId&&target.siteApi))
+    toast("正在切换到「"+(variant.siteName||variant.source||"该源")+"」…");
+  target=await ensureDetail(target);
+  if(!P)return;
+  const eps=target.episodes||[];
+  if(!eps.length&&!target.playUrl){toast("这个源暂时没有可播放地址，换其他源试试");return}
+  let epIdx=eps.findIndex((e,i)=>epNumber(e.name,i)===curEpNum);
+  if(epIdx<0)epIdx=Math.min(P.epIndex,Math.max(0,eps.length-1));
+  const ep=eps[epIdx]||{name:"正片",url:target.playUrl};
+  openPlayer(target,epIdx,ep,curTime>5?curTime:0);
+  bubble("已换源："+(variant.siteName||variant.source||""),ep.name||"");
+}
 function openPlayer(it,epIndex,ep,startAt){
   const returnToDetail=P?P.returnToDetail:$("#detailOverlay").classList.contains("on");
   if(P){P.closing=true;teardownMedia()}
   closeDetail();
   const box=$("#player");box.className="player on"+(settings.fit==="contain"?" fit":"");
   const eps=it.episodes||[];
+  const variants=playerVariantsOf(it);
+  const urls=[ep.url,...(ep.alts||[])].filter((u,i,a)=>u&&a.indexOf(u)===i);
+  P={item:it,epIndex,ep:{...ep},urls,altIdx:0,hls:null,locked:false,hideTimer:null,loadTimer:null,stallTimer:null,brightness:1,failed:false,closing:false,hlsRecovered:0,returnToDetail,startAt:startAt||0,playedOnce:false,variants};
   box.innerHTML=`
+  <div class="p-stage" id="pStage">
   <video id="pVideo" playsinline webkit-playsinline></video>
   <div class="p-loading" id="pLoading"><div class="p-spin"></div><div>正在加载播放源…</div></div>
   <div class="p-bubble" id="pBubble"></div>
   <div class="p-ui" id="pUi">
     <div class="p-top"><div class="t">${esc(it.title)} · ${esc(ep.name||"")}</div>
-      ${eps.length>1?`<button class="btn sm ghost" onclick="document.getElementById('pEps').classList.toggle('on')">选集</button>`:""}</div>
+      ${variants.length>1||urls.length>1?`<button class="btn sm ghost" onclick="openPlayerSources()">换源${variants.length>1?`（${variants.length}）`:""}</button>`:""}
+      ${eps.length>1?`<button class="btn sm ghost" onclick="document.getElementById('pSources').classList.remove('on');document.getElementById('pEps').classList.toggle('on')">选集</button>`:""}</div>
     <div class="p-bottom">
       <div class="p-seek"><span id="pCur">00:00</span><input type="range" id="pRange" min="0" max="1000" value="0"><span id="pDur">00:00</span></div>
       <div class="p-controls">
@@ -1267,32 +1578,42 @@ function openPlayer(it,epIndex,ep,startAt){
   </div>
   <div class="p-eps" id="pEps"><h3 style="margin:0 0 14px">选集（共 ${eps.length} 集）</h3>
     <div class="ep-grid" style="grid-template-columns:repeat(3,1fr)">${eps.map((e,i)=>`<button class="ep-btn ${i===epIndex?"playing":""}" onclick="playItem('${reg(it)}',${i})">${esc(e.name)}</button>`).join("")}</div></div>
+  <div class="p-sources" id="pSources"><h3 style="margin:0 0 14px">换源（${variants.length} 个源）</h3>
+    <div class="variant-list" id="pSourcesList">${playerSourcesHtml()}</div></div>
   <div class="p-error" id="pError"></div>
-  <button class="p-back" id="pBack" aria-label="返回" onclick="closePlayer()">${ICONS.back}</button>`;
+  <button class="p-back" id="pBack" aria-label="返回" onclick="closePlayer()">${ICONS.back}</button>
+  </div>
+  ${playerBelowHtml(it,epIndex)}`;
+  box.scrollTop=0;
   document.body.style.overflow="hidden";
   const v=$("#pVideo");
-  const urls=[ep.url,...(ep.alts||[])].filter((u,i,a)=>u&&a.indexOf(u)===i);
-  P={item:it,epIndex,ep:{...ep},urls,altIdx:0,hls:null,locked:false,hideTimer:null,loadTimer:null,stallTimer:null,brightness:1,failed:false,closing:false,hlsRecovered:0,returnToDetail,startAt:startAt||0,playedOnce:false};
   v.playbackRate=settings.rate;
   v.addEventListener("loadedmetadata",()=>{if(P&&P.startAt>5&&isFinite(v.duration)&&P.startAt<v.duration-10)v.currentTime=P.startAt;const d=$("#pDur");if(d)d.textContent=fmtTime(v.duration)});
   v.addEventListener("timeupdate",()=>{
     if(!v.duration)return;
     const r=$("#pRange"),c=$("#pCur");if(r)r.value=Math.round(v.currentTime/v.duration*1000);
     if(c)c.textContent=fmtTime(v.currentTime);
-    if(v.currentTime>0){P&&(P.playedOnce=true);clearTimeout(P?.loadTimer);clearTimeout(P?.stallTimer)}
+    if(v.currentTime>0){P&&(P.playedOnce=true);clearTimeout(P?.loadTimer);clearTimeout(P?.stallTimer);
+      if(v.readyState>=3)setLoading(false)}   // 已出画就收起加载转圈
     saveProgressThrottled();
   });
   v.addEventListener("play",()=>{const b=$("#pPlayBtn");if(b)b.innerHTML=ICONS.pause;showUi()});
   v.addEventListener("pause",()=>{const b=$("#pPlayBtn");if(b)b.innerHTML=ICONS.play;if(P&&!P.failed&&!P.closing)showUi(true)});
   v.addEventListener("playing",()=>{if(!P)return;P.playedOnce=true;P.failed=false;hidePlayerError();setLoading(false);clearTimeout(P.loadTimer);clearTimeout(P.stallTimer)});
   v.addEventListener("canplay",()=>{setLoading(false);clearTimeout(P?.loadTimer)});
+  v.addEventListener("loadeddata",()=>{if(v.readyState>=3)setLoading(false)});
   for(const ev of["loadstart","waiting","stalled"])v.addEventListener(ev,()=>{
-    if(!P||P.failed||P.closing)return;setLoading(true);armStallTimer();
+    if(!P||P.failed||P.closing)return;
+    // 已在播放时短暂 waiting 不立刻盖转圈，确认卡住再显示
+    if(P.playedOnce&&ev!=="loadstart"){
+      setTimeout(()=>{const vv=$("#pVideo");if(P&&!P.failed&&vv&&vv.readyState<3&&!vv.paused)setLoading(true)},700);
+    }else setLoading(true);
+    armStallTimer();
   });
   v.addEventListener("ended",()=>{if((it.episodes||[]).length>epIndex+1)nextEp()});
   v.addEventListener("error",()=>{if(!P||P.closing)return;if(!v.currentSrc&&!P.hls)return;failCurrentLine("播放源失效或地址无法打开，换一集或换个源试试。")});
   $("#pRange").addEventListener("input",e=>{if(v.duration)v.currentTime=e.target.value/1000*v.duration});
-  bindGestures(box);
+  bindGestures($("#pStage"));
   loadSource(ep.url);
   showUi();
 }
@@ -1349,33 +1670,51 @@ function showPlayerError(msg){
   const eps=P.item.episodes||[];
   const hasAlt=P.altIdx<P.urls.length-1;
   const hasNext=eps.length>P.epIndex+1;
+  const hasVariants=(P.variants||[]).length>1;
   const el=$("#pError");if(!el)return;
-  el.innerHTML=`<div class="p-error-card"><h3>播放源失效</h3><p>${esc(msg||"这个播放地址打不开。")}</p>
+  el.innerHTML=`<div class="p-error-card"><h3>播放源失效</h3><p>${esc(msg||"这个播放地址打不开。")}${hasVariants?"这部片还有其他源，可以换源继续看这一集。":""}</p>
     <div class="p-error-btns">
       <button class="primary" onclick="closePlayer()">返回</button>
+      ${hasVariants?`<button onclick="openPlayerSources()">换源（${P.variants.length} 个源）</button>`:""}
       <button onclick="retryPlayer()">重试</button>
       ${hasAlt?`<button onclick="switchLine()">换线路（${P.altIdx+2}/${P.urls.length}）</button>`:""}
       ${hasNext?`<button onclick="nextEp()">下一集</button>`:""}
       ${eps.length>1?`<button onclick="hidePlayerError();document.getElementById('pEps').classList.add('on')">选集</button>`:""}
     </div></div>`;
+  refreshPlayerPanels();
   el.classList.add("on");
   showUi(true);
 }
 function retryPlayer(){
-  if(!P)return;P.startAt=0;loadSource(P.urls[P.altIdx]||P.ep.url);showUi();
+  if(!P)return;const v=$("#pVideo");
+  const pos=v?v.currentTime||0:0;
+  P.startAt=pos>5?pos:(P.startAt||0);
+  loadSource(P.urls[P.altIdx]||P.ep.url);showUi();
+}
+function switchLineTo(j){
+  if(!P||j<0||j>=P.urls.length)return;
+  if(j===P.altIdx){toast("已经是这条线路了");return}
+  const v=$("#pVideo");
+  P.altIdx=j;P.ep={...P.ep,url:P.urls[j]};
+  // 换线路保持播放位置；刚换源主线路就失效时 currentTime 还没恢复，用待恢复的 startAt
+  const pos=v?v.currentTime||0:0;
+  P.startAt=pos>5?pos:(P.startAt||0);
+  bubble("线路 "+(j+1)+"/"+P.urls.length);
+  loadSource(P.urls[j]);showUi();refreshPlayerPanels();
 }
 function switchLine(){
   if(!P||P.altIdx>=P.urls.length-1){toast("没有其他线路了");return}
-  P.altIdx++;P.ep={...P.ep,url:P.urls[P.altIdx]};P.startAt=0;
-  bubble("线路 "+(P.altIdx+1)+"/"+P.urls.length);
-  loadSource(P.urls[P.altIdx]);showUi();
+  switchLineTo(P.altIdx+1);
 }
 let lastSave=0;
 function saveProgressThrottled(){const now=Date.now();if(now-lastSave<4000)return;lastSave=now;saveProgress()}
 function saveProgress(){
   if(!P||P.failed)return;const v=$("#pVideo");if(!v)return;
-  const rec={id:P.item.id+"-"+P.epIndex,item:P.item,epIndex:P.epIndex,epName:P.ep.name,url:P.urls[P.altIdx]||P.ep.url,time:v.currentTime||0,duration:v.duration||0,at:Date.now()};
-  history=[rec,...history.filter(h=>h.id!==rec.id)].slice(0,60);store.set("cf_history",history);
+  // 历史按合并条目记：换源续看不产生重复记录，item 瘦身保留 variants 以便恢复后换源
+  const key=mergeKeyOf(P.item);
+  const rec={id:key+"-"+P.epIndex,item:trimForStore(P.item),epIndex:P.epIndex,epName:P.ep.name,url:P.urls[P.altIdx]||P.ep.url,time:v.currentTime||0,duration:v.duration||0,at:Date.now()};
+  history=[rec,...history.filter(h=>h.id!==rec.id&&!(mergeKeyOf(h.item)===key&&h.epIndex===P.epIndex))].slice(0,60);
+  store.set("cf_history",history);
 }
 function closePlayer(){
   const item=P?P.item:null,returnToDetail=P?P.returnToDetail:false;
@@ -1396,9 +1735,10 @@ function toggleFit(){settings.fit=settings.fit==="cover"?"contain":"cover";store
   $("#player").classList.toggle("fit",settings.fit==="contain");$("#pFit").textContent=settings.fit==="cover"?"填充":"适应";
   bubble(settings.fit==="cover"?"填充铺满":"适应画面")}
 function toggleLock(){if(!P)return;P.locked=!P.locked;$("#pLock").style.color=P.locked?"#ffb340":"";bubble(P.locked?"已锁屏":"已解锁");if(P.locked)$("#pUi").classList.add("hide");else showUi(true)}
-function toggleFullscreen(){if(P&&P.failed){toast("播放源失效，先换线路或返回");return}const box=$("#player");
+function toggleFullscreen(){if(P&&P.failed){toast("播放源失效，先换源或返回");return}
+  const stage=$("#pStage")||$("#player");   // 全屏只进播放区，下方选集/换源不进全屏
   if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
-  else if(box.requestFullscreen)box.requestFullscreen().catch(()=>toast("当前浏览器不支持全屏"));
+  else if(stage.requestFullscreen)stage.requestFullscreen().catch(()=>toast("当前浏览器不支持全屏"));
   else{const v=$("#pVideo");if(v&&v.webkitEnterFullscreen)v.webkitEnterFullscreen();}}
 function bubble(main,sub){const b=$("#pBubble");if(!b)return;b.innerHTML=esc(main)+(sub?`<small>${esc(sub)}</small>`:"");
   b.style.display="block";clearTimeout(b._t);b._t=setTimeout(()=>b.style.display="none",900)}
@@ -1407,7 +1747,7 @@ function showUi(keep){const ui=$("#pUi");if(!ui)return;ui.classList.remove("hide
 function bindGestures(box){
   if(box._gesturesBound)return;box._gesturesBound=true;
   let start=null,longTimer=null,longPress=false,seekDelta=0;
-  const ignore=e=>e.target.closest("button,input,.p-eps,.p-error,.p-back");
+  const ignore=e=>e.target.closest("button,input,.p-eps,.p-sources,.p-error,.p-back");
   box.addEventListener("touchstart",e=>{
     if(!P||P.failed||ignore(e))return;
     const v=$("#pVideo");if(!v)return;
