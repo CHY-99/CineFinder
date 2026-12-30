@@ -1,81 +1,199 @@
 import express from "express";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { API_SITES } from "./sources.js";
-const app=express(), root=path.dirname(fileURLToPath(import.meta.url));
-const REGION=process.env.DEFAULT_REGION||"CN";
-const BASE="https://api.themoviedb.org/3";
-app.use(express.static(path.join(root,"public")));
-async function tmdb(endpoint,params={}){
- if(!process.env.TMDB_ACCESS_TOKEN&&!process.env.TMDB_API_KEY){const e=new Error("请先在部署环境配置 TMDB_ACCESS_TOKEN 或 TMDB_API_KEY");e.status=503;throw e;}
- const u=new URL(BASE+endpoint);
- Object.entries({language:"zh-CN",region:REGION,...params}).forEach(([k,v])=>{if(v!==undefined&&v!==null&&v!=="")u.searchParams.set(k,String(v));});
- const headers={accept:"application/json"};
- if(process.env.TMDB_ACCESS_TOKEN)headers.Authorization="Bearer "+process.env.TMDB_ACCESS_TOKEN;else u.searchParams.set("api_key",process.env.TMDB_API_KEY);
- const r=await fetch(u,{headers}),data=await r.json().catch(()=>({}));
- if(!r.ok){const e=new Error(data.status_message||"TMDB 请求失败");e.status=r.status;throw e;}return data;
+import dns from "node:dns/promises";
+import net from "node:net";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const app = express();
+const PORT = process.env.PORT || 3000;
+const TMDB_TOKEN = process.env.TMDB_ACCESS_TOKEN || "";
+const TMDB_KEY = process.env.TMDB_API_KEY || "";
+const DEFAULT_REGION = process.env.DEFAULT_REGION || "CN";
+const TMDB_BASE = "https://api.themoviedb.org/3";
+
+app.use(express.json({ limit: "2mb" }));
+app.use(express.static(path.join(__dirname, "public"), { maxAge: "1h", index: "index.html" }));
+
+const tmdbConfigured = () => Boolean(TMDB_TOKEN || TMDB_KEY);
+
+async function tmdb(pathname, params = {}) {
+  if (!tmdbConfigured()) { const e = new Error("TMDB 未配置"); e.code = "TMDB_NOT_CONFIGURED"; throw e; }
+  const url = new URL(TMDB_BASE + pathname);
+  url.searchParams.set("language", "zh-CN");
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== "" && v !== null) url.searchParams.set(k, String(v));
+  if (!TMDB_TOKEN && TMDB_KEY) url.searchParams.set("api_key", TMDB_KEY);
+  const headers = { accept: "application/json" };
+  if (TMDB_TOKEN) headers.authorization = `Bearer ${TMDB_TOKEN}`;
+  const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 10000);
+  try {
+    const r = await fetch(url, { headers, signal: ctrl.signal });
+    const data = await r.json().catch(() => ({}));
+    if (!r.ok) { const e = new Error(data.status_message || `TMDB 请求失败 (${r.status})`); e.status = r.status; throw e; }
+    return data;
+  } finally { clearTimeout(t); }
 }
-app.get("/api/config",(_q,s)=>s.json({region:REGION,tmdbConfigured:!!(process.env.TMDB_ACCESS_TOKEN||process.env.TMDB_API_KEY)}));
-app.get("/api/sources",(_q,s)=>s.json({sources:Object.entries(API_SITES).map(([id,v])=>({id,name:v.name}))}));
-app.get("/api/source-catalog",async(q,s)=>{
- const keyword=String(q.query.q||"").trim();
- const latest=q.query.latest==="1";
- if(!keyword&&!latest)return s.status(400).json({error:"请输入搜索关键词"});
- const jobs=Object.entries(API_SITES).map(async([id,site])=>{
-  try{
-   const u=new URL(site.api);
-   u.searchParams.set("ac","list");
-   u.searchParams.set("at","json");
-   u.searchParams.set("pg","1");
-   u.searchParams.set("pagesize","20");
-   if(keyword)u.searchParams.set("wd",keyword);
-   const r=await fetch(u,{signal:AbortSignal.timeout(8000),headers:{accept:"application/json"}});
-   if(!r.ok)throw new Error("HTTP "+r.status);
-   const data=await r.json();
-   const rows=Array.isArray(data.list)?data.list:[];
-   return {id,name:site.name,ok:true,items:rows.map(v=>({id:v.vod_id,title:v.vod_name,year:v.vod_year,area:v.vod_area,type:v.type_name,poster:v.vod_pic,remarks:v.vod_remarks,source:site.name,sourceId:id})).filter(v=>v.title)};
-  }catch(e){return {id,name:site.name,ok:false,error:e.name==="TimeoutError"?"连接超时":"暂不可用",items:[]};}
- });
- const results=await Promise.all(jobs);
- const items=results.flatMap(x=>x.items);
- const seen=new Set();
- const unique=items.filter(x=>{const k=(x.title||"").replace(/[\\s·•：:]/g,"").toLowerCase()+"|"+(x.year||"");if(seen.has(k))return false;seen.add(k);return true;});
- s.json({total:unique.length,sources:results.map(({id,name,ok,error,items})=>({id,name,ok,error,count:items.length})),items:unique});
+
+function mapTmdbItem(x, forcedType) {
+  const type = forcedType || x.media_type || (x.title ? "movie" : "tv");
+  return {
+    id: `tmdb-${type}-${x.id}`, tmdbId: x.id, mediaType: type,
+    title: x.title || x.name || "未命名",
+    originalTitle: x.original_title || x.original_name || "",
+    poster: x.poster_path ? `https://image.tmdb.org/t/p/w500${x.poster_path}` : "",
+    backdrop: x.backdrop_path ? `https://image.tmdb.org/t/p/w1280${x.backdrop_path}` : "",
+    year: String(x.release_date || x.first_air_date || "").slice(0, 4),
+    rating: x.vote_average ? Number(x.vote_average).toFixed(1) : "",
+    overview: x.overview || "",
+    category: type === "movie" ? "电影" : "电视剧",
+    popularity: x.popularity || 0,
+    source: "TMDB",
+  };
+}
+const mapList = (data, type) => (data.results || []).filter(x => x.media_type !== "person").map(x => mapTmdbItem(x, type));
+
+function fail(res, e) {
+  if (e.code === "TMDB_NOT_CONFIGURED") return res.status(503).json({ ok: false, error: "TMDB 未配置，请在环境变量设置 TMDB_ACCESS_TOKEN 或 TMDB_API_KEY", configured: false });
+  res.status(e.status || 502).json({ ok: false, error: e.message || "请求失败" });
+}
+
+app.get("/health", (req, res) => res.json({ ok: true, service: "cinefinder", tmdbConfigured: tmdbConfigured(), time: new Date().toISOString() }));
+app.get("/api/health", (req, res) => res.json({ ok: true, service: "cinefinder", tmdbConfigured: tmdbConfigured(), time: new Date().toISOString() }));
+app.get("/api/config", (req, res) => res.json({ ok: true, tmdbConfigured: tmdbConfigured(), defaultRegion: DEFAULT_REGION, zeroPresetSources: true }));
+
+app.get("/api/trending", async (req, res) => {
+  try { const d = await tmdb("/trending/all/week", { region: DEFAULT_REGION }); res.json({ ok: true, items: mapList(d) }); }
+  catch (e) { fail(res, e); }
 });
 
-
-app.get("/api/unified-search",async(q,s)=>{
- const keyword=String(q.query.q||"").trim();
- if(!keyword)return s.status(400).json({error:"请输入搜索关键词"});
- const tmdbJob=tmdb("/search/multi",{query:keyword,page:1,include_adult:"false"})
-  .then(data=>({ok:true,items:(data.results||[]).filter(x=>x.media_type==="movie"||x.media_type==="tv").map(x=>({id:x.id,type:x.media_type,title:x.title||x.name,year:(x.release_date||x.first_air_date||"").slice(0,4),poster:x.poster_path?"https://image.tmdb.org/t/p/w500"+x.poster_path:null,overview:x.overview||"",rating:x.vote_average||null,source:"TMDB",kind:"tmdb"}))}))
-  .catch(e=>({ok:false,error:e.message,items:[]}));
- const sourceJobs=Object.entries(API_SITES).map(async([id,site])=>{
-  try{
-   const u=new URL(site.api);u.searchParams.set("ac","list");u.searchParams.set("at","json");u.searchParams.set("pg","1");u.searchParams.set("pagesize","20");u.searchParams.set("wd",keyword);
-   const r=await fetch(u,{signal:AbortSignal.timeout(8000),headers:{accept:"application/json"}});
-   if(!r.ok)throw new Error("HTTP "+r.status);
-   const data=await r.json();const rows=Array.isArray(data.list)?data.list:[];
-   return {id,name:site.name,ok:true,items:rows.map(v=>({id:String(v.vod_id||""),title:v.vod_name,year:v.vod_year||"",area:v.vod_area||"",type:v.type_name||"",poster:v.vod_pic||null,remarks:v.vod_remarks||"",source:site.name,sourceId:id,kind:"catalog"})).filter(v=>v.title)};
-  }catch(e){return {id,name:site.name,ok:false,error:e.name==="TimeoutError"?"连接超时":"暂不可用",items:[]};}
- });
- const [tmdbResult,sourceResults]=await Promise.all([tmdbJob,Promise.all(sourceJobs)]);
- const all=sourceResults.flatMap(x=>x.items);const seen=new Set();
- const catalog=all.filter(x=>{const k=(x.title||"").replace(/[\\s·•：:]/g,"").toLowerCase()+"|"+(x.year||"");if(seen.has(k))return false;seen.add(k);return true;});
- s.json({query:keyword,tmdb:tmdbResult,catalog,sources:sourceResults.map(({id,name,ok,error,items})=>({id,name,ok,error,count:items.length})),platforms:[
-  {id:"iqiyi",name:"爱奇艺",url:"https://so.iqiyi.com/so/q_"+encodeURIComponent(keyword)},
-  {id:"youku",name:"优酷",url:"https://www.soku.com/search_video/q_"+encodeURIComponent(keyword)},
-  {id:"tencent",name:"腾讯视频",url:"https://v.qq.com/x/search/?q="+encodeURIComponent(keyword)},
-  {id:"mgtv",name:"芒果TV",url:"https://so.mgtv.com/so?k="+encodeURIComponent(keyword)},
-  {id:"bilibili",name:"哔哩哔哩",url:"https://search.bilibili.com/all?keyword="+encodeURIComponent(keyword)}
- ]});
+app.get("/api/home", async (req, res) => {
+  if (!tmdbConfigured()) return res.json({ ok: true, configured: false, hero: [], trending: [], latest: [], popular: [] });
+  try {
+    const [tr, np, pop, tv] = await Promise.allSettled([
+      tmdb("/trending/all/week", { region: DEFAULT_REGION }),
+      tmdb("/movie/now_playing", { region: DEFAULT_REGION }),
+      tmdb("/movie/popular", { region: DEFAULT_REGION }),
+      tmdb("/tv/popular", {}),
+    ]);
+    const get = (r, t) => r.status === "fulfilled" ? mapList(r.value, t) : [];
+    const trending = get(tr);
+    res.json({ ok: true, configured: true, hero: trending.slice(0, 6), trending, latest: get(np, "movie"), popular: [...get(pop, "movie"), ...get(tv, "tv")] });
+  } catch (e) { fail(res, e); }
 });
 
-app.get("/health",(_q,s)=>s.json({ok:true,service:"CineFinder"}));
-app.get("/api/health",(_q,s)=>s.json({ok:true,service:"CineFinder"}));
-app.get("/api/trending",async(q,s,n)=>{try{const m=["all","movie","tv"].includes(q.query.media)?q.query.media:"all";s.json(await tmdb("/trending/"+m+"/week",{page:q.query.page||1}));}catch(e){n(e);}});
-app.get("/api/search",async(q,s,n)=>{try{const term=String(q.query.q||"").trim(),type=["multi","movie","tv","person"].includes(q.query.type)?q.query.type:"multi";if(!term)return s.status(400).json({error:"请输入搜索关键词"});s.json(await tmdb("/search/"+type,{query:term,page:q.query.page||1,include_adult:"false"}));}catch(e){n(e);}});
-app.get("/api/details/:type/:id",async(q,s,n)=>{try{const t=["movie","tv"].includes(q.params.type)?q.params.type:null;if(!t||!/^\d+$/.test(q.params.id))return s.status(400).json({error:"无效条目"});const pair=await Promise.all([tmdb("/"+t+"/"+q.params.id,{append_to_response:"credits,videos"}),tmdb("/"+t+"/"+q.params.id+"/watch/providers")]);s.json({...pair[0],watchProviders:pair[1].results?.[REGION]||null});}catch(e){n(e);}});
-app.get("*",(_q,s)=>s.sendFile(path.join(root,"public","index.html")));
-app.use((e,_q,s,_n)=>{console.error(e.message);s.status(e.status||500).json({error:e.message||"服务器错误"});});
-app.listen(process.env.PORT||3000,"0.0.0.0",()=>console.log("CineFinder listening; region="+REGION));
+app.get("/api/search", async (req, res) => {
+  const q = String(req.query.q || req.query.query || "").trim();
+  if (!q) return res.json({ ok: true, items: [] });
+  try { const d = await tmdb("/search/multi", { query: q, include_adult: "false" }); res.json({ ok: true, items: mapList(d) }); }
+  catch (e) { fail(res, e); }
+});
+
+app.get("/api/discover", async (req, res) => {
+  const type = req.query.type === "tv" ? "tv" : "movie";
+  const sortMap = { latest: type === "movie" ? "primary_release_date.desc" : "first_air_date.desc", popular: "popularity.desc", rating: "vote_average.desc" };
+  const params = { sort_by: sortMap[req.query.sort] || "popularity.desc", page: req.query.page || 1, "vote_count.gte": req.query.sort === "rating" ? 100 : undefined };
+  if (req.query.year) params[type === "movie" ? "primary_release_year" : "first_air_release_year"] = req.query.year;
+  if (req.query.genre) params.with_genres = req.query.genre;
+  if (req.query.region || req.query.area) params.with_origin_country = req.query.region || req.query.area;
+  try { const d = await tmdb(`/discover/${type}`, params); res.json({ ok: true, items: mapList(d, type), page: d.page, totalPages: d.total_pages }); }
+  catch (e) { fail(res, e); }
+});
+
+app.get("/api/details/:type/:id", async (req, res) => {
+  const type = req.params.type === "tv" ? "tv" : "movie";
+  try {
+    const d = await tmdb(`/${type}/${encodeURIComponent(req.params.id)}`, { append_to_response: "credits,recommendations,videos" });
+    const item = mapTmdbItem(d, type);
+    item.genres = (d.genres || []).map(g => g.name);
+    item.area = (d.production_countries || []).map(c => c.name).join(" / ") || (d.origin_country || []).join(" / ");
+    item.runtime = d.runtime || (d.episode_run_time || [])[0] || "";
+    item.cast = (d.credits?.cast || []).slice(0, 12).map(c => ({ name: c.name, character: c.character || "", avatar: c.profile_path ? `https://image.tmdb.org/t/p/w185${c.profile_path}` : "" }));
+    item.related = mapList(d.recommendations || { results: [] }, type);
+    if (type === "tv" && d.seasons) item.seasons = d.seasons.filter(s => s.season_number > 0).map(s => ({ season: s.season_number, name: s.name, episodes: s.episode_count }));
+    res.json({ ok: true, item });
+  } catch (e) { fail(res, e); }
+});
+
+// ---- 官方平台跳转（仅搜索链接，不绕会员/版权）----
+export function officialLinks(q) {
+  const e = encodeURIComponent(q || "");
+  return [
+    { name: "爱奇艺", url: `https://so.iqiyi.com/so/q_${e}` },
+    { name: "腾讯视频", url: `https://v.qq.com/x/search/?q=${e}` },
+    { name: "优酷", url: `https://so.youku.com/search_video/q_${e}` },
+    { name: "哔哩哔哩", url: `https://search.bilibili.com/all?keyword=${e}` },
+    { name: "芒果TV", url: `https://so.mgtv.com/so/k-${e}` },
+  ];
+}
+app.get("/api/official-links", (req, res) => res.json({ ok: true, links: officialLinks(String(req.query.q || "")) }));
+app.get("/api/unified-search", async (req, res) => {
+  const q = String(req.query.q || "").trim();
+  let items = [];
+  if (q && tmdbConfigured()) { try { items = mapList(await tmdb("/search/multi", { query: q, include_adult: "false" })); } catch {} }
+  res.json({ ok: true, items, officialLinks: officialLinks(q), note: "零预置源：订阅源由用户在「我的」中自行添加，浏览器端合并搜索。" });
+});
+app.get("/api/source-catalog", (req, res) => res.json({ ok: true, items: [], note: "零预置源，请在「我的」添加自己的订阅地址。" }));
+
+// ---- 订阅代理：防 SSRF ----
+function isPrivateIp(ip) {
+  if (!ip) return true;
+  if (net.isIPv4(ip)) {
+    const [a, b] = ip.split(".").map(Number);
+    return a === 10 || a === 127 || a === 0 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254) || a >= 224;
+  }
+  const v = ip.toLowerCase();
+  return v === "::1" || v.startsWith("fe80") || v.startsWith("fc") || v.startsWith("fd") || v.startsWith("::ffff:127.") || v.startsWith("::ffff:10.") || v.startsWith("::ffff:192.168.");
+}
+async function assertPublicUrl(raw) {
+  let u; try { u = new URL(raw); } catch { throw new Error("订阅地址格式不正确"); }
+  if (!["http:", "https:"].includes(u.protocol)) throw new Error("只支持 http/https 订阅地址");
+  const host = u.hostname.toLowerCase();
+  if (host === "localhost" || host.endsWith(".local") || host === "metadata.google.internal") throw new Error("不允许访问本地/内网地址");
+  if (net.isIP(host)) { if (isPrivateIp(host)) throw new Error("不允许访问私网 IP"); return u; }
+  const records = await dns.lookup(host, { all: true }).catch(() => { throw new Error("订阅域名解析失败"); });
+  if (!records.length || records.some(r => isPrivateIp(r.address))) throw new Error("不允许访问私网地址");
+  return u;
+}
+
+app.get("/api/proxy", async (req, res) => {
+  const raw = String(req.query.url || "");
+  if (!raw) return res.status(400).json({ ok: false, error: "缺少 url 参数" });
+  try {
+    let current = await assertPublicUrl(raw);
+    let response;
+    for (let hop = 0; hop < 4; hop++) {
+      const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 10000);
+      try {
+        response = await fetch(current, { redirect: "manual", signal: ctrl.signal, headers: { "user-agent": "CineFinder/2.0 (+personal subscription fetcher)", accept: "*/*" } });
+      } finally { clearTimeout(t); }
+      if ([301, 302, 303, 307, 308].includes(response.status)) {
+        const loc = response.headers.get("location");
+        if (!loc) break;
+        current = await assertPublicUrl(new URL(loc, current).toString());
+        continue;
+      }
+      break;
+    }
+    if (!response.ok) return res.status(502).json({ ok: false, error: `订阅源返回 ${response.status}` });
+    const MAX = 5 * 1024 * 1024;
+    const reader = response.body.getReader(); const chunks = []; let total = 0;
+    for (;;) { const { done, value } = await reader.read(); if (done) break; total += value.length; if (total > MAX) { await reader.cancel(); return res.status(413).json({ ok: false, error: "订阅内容超过 5MB 上限" }); } chunks.push(value); }
+    const buf = Buffer.concat(chunks);
+    res.set("content-type", response.headers.get("content-type") || "text/plain; charset=utf-8");
+    res.set("cache-control", "no-store");
+    res.send(buf);
+  } catch (e) {
+    const msg = e.name === "AbortError" ? "拉取订阅超时（10 秒）" : (e.message || "拉取订阅失败");
+    res.status(400).json({ ok: false, error: msg });
+  }
+});
+
+app.get("*", (req, res, next) => {
+  if (req.path.startsWith("/api/")) return res.status(404).json({ ok: false, error: "接口不存在" });
+  res.sendFile(path.join(__dirname, "public", "index.html"));
+});
+
+if (!process.env.VERCEL) {
+  app.listen(PORT, () => console.log(`CineFinder running at http://localhost:${PORT}`));
+}
+export default app;

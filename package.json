@@ -1,1 +1,1 @@
-{"name":"cinefinder","version":"1.0.0","private":true,"type":"module","scripts":{"start":"node server.js","dev":"node --watch server.js"},"engines":{"node":">=20"},"dependencies":{"express":"^4.21.2"}}
+{"dependencies":{"express":"^4.22.3"},"description":"CineFinder - 个人影视发现与播放 Web App（零预置源，用户自加订阅）","engines":{"node":">=20"},"main":"server.js","name":"cinefinder","private":true,"scripts":{"dev":"node server.js","start":"node server.js"},"type":"module","version":"2.0.0"}
