@@ -1,6 +1,7 @@
 import express from "express";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { API_SITES } from "./sources.js";
 const app=express(), root=path.dirname(fileURLToPath(import.meta.url));
 const REGION=process.env.DEFAULT_REGION||"CN";
 const BASE="https://api.themoviedb.org/3";
@@ -15,6 +16,33 @@ async function tmdb(endpoint,params={}){
  if(!r.ok){const e=new Error(data.status_message||"TMDB 请求失败");e.status=r.status;throw e;}return data;
 }
 app.get("/api/config",(_q,s)=>s.json({region:REGION,tmdbConfigured:!!(process.env.TMDB_ACCESS_TOKEN||process.env.TMDB_API_KEY)}));
+app.get("/api/sources",(_q,s)=>s.json({sources:Object.entries(API_SITES).map(([id,v])=>({id,name:v.name}))}));
+app.get("/api/source-catalog",async(q,s)=>{
+ const keyword=String(q.query.q||"").trim();
+ const latest=q.query.latest==="1";
+ if(!keyword&&!latest)return s.status(400).json({error:"请输入搜索关键词"});
+ const jobs=Object.entries(API_SITES).map(async([id,site])=>{
+  try{
+   const u=new URL(site.api);
+   u.searchParams.set("ac","list");
+   u.searchParams.set("at","json");
+   u.searchParams.set("pg","1");
+   u.searchParams.set("pagesize","20");
+   if(keyword)u.searchParams.set("wd",keyword);
+   const r=await fetch(u,{signal:AbortSignal.timeout(8000),headers:{accept:"application/json"}});
+   if(!r.ok)throw new Error("HTTP "+r.status);
+   const data=await r.json();
+   const rows=Array.isArray(data.list)?data.list:[];
+   return {id,name:site.name,ok:true,items:rows.map(v=>({id:v.vod_id,title:v.vod_name,year:v.vod_year,area:v.vod_area,type:v.type_name,poster:v.vod_pic,remarks:v.vod_remarks,source:site.name,sourceId:id})).filter(v=>v.title)};
+  }catch(e){return {id,name:site.name,ok:false,error:e.name==="TimeoutError"?"连接超时":"暂不可用",items:[]};}
+ });
+ const results=await Promise.all(jobs);
+ const items=results.flatMap(x=>x.items);
+ const seen=new Set();
+ const unique=items.filter(x=>{const k=(x.title||"").replace(/[\\s·•：:]/g,"").toLowerCase()+"|"+(x.year||"");if(seen.has(k))return false;seen.add(k);return true;});
+ s.json({total:unique.length,sources:results.map(({id,name,ok,error,items})=>({id,name,ok,error,count:items.length})),items:unique});
+});
+
 app.get("/health",(_q,s)=>s.json({ok:true,service:"CineFinder"}));
 app.get("/api/health",(_q,s)=>s.json({ok:true,service:"CineFinder"}));
 app.get("/api/trending",async(q,s,n)=>{try{const m=["all","movie","tv"].includes(q.query.media)?q.query.media:"all";s.json(await tmdb("/trending/"+m+"/week",{page:q.query.page||1}));}catch(e){n(e);}});
